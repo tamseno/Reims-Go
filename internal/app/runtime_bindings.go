@@ -27,17 +27,16 @@ func (a *App) baseCtx() context.Context {
 	return context.Background()
 }
 
-func (a *App) includeAlpha() bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return rt.NormalizeChannel(a.cfg.RuntimeChannel) == rt.ChannelAlpha
-}
-
 const updateCacheTTL = 5 * time.Minute
 
 // ListRemoteRuntimes lists published runtimes for the configured channel.
 func (a *App) ListRemoteRuntimes() ([]rt.Remote, error) {
-	return a.updates.remote.ListRemote(a.baseCtx(), a.includeAlpha(), true)
+	return a.updates.remote.ListRemote(a.baseCtx(), rt.NormalizeChannel(a.runtimeConfig().RuntimeChannel) == rt.ChannelAlpha, true)
+}
+
+// RefreshRemoteRuntimes rechecks the active channel on an explicit user refresh.
+func (a *App) RefreshRemoteRuntimes() ([]rt.Remote, error) {
+	return a.updates.remote.ListRemote(a.baseCtx(), rt.NormalizeChannel(a.runtimeConfig().RuntimeChannel) == rt.ChannelAlpha, false)
 }
 
 // SetRuntimeChannel picks "stable" or "alpha" for online installs

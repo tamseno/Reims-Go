@@ -9,6 +9,39 @@ import (
 	"testing"
 )
 
+func TestReleaseChannelsForNewAndExistingProfiles(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("REIMS_GO_DATA_ROOT", dir)
+	path := filepath.Join(dir, "reims-go.json")
+	fresh, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := ""
+	if runtime.GOOS == "windows" && runtime.GOARCH == "amd64" {
+		want = "alpha"
+	}
+	if fresh.RuntimeChannel != want || fresh.AppUpdateChannel != want {
+		t.Fatalf("new profile channels = %q, %q", fresh.RuntimeChannel, fresh.AppUpdateChannel)
+	}
+	for _, tc := range []struct{ json, runtime, app string }{
+		{`{}`, "", ""},
+		{`{"runtime_channel":"stable","app_update_channel":"stable"}`, "stable", "stable"},
+		{`{"runtime_channel":"candidate","app_update_channel":"dev"}`, "alpha", "dev"},
+	} {
+		if err := os.WriteFile(path, []byte(tc.json), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := LoadExisting(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.RuntimeChannel != tc.runtime || cfg.AppUpdateChannel != tc.app {
+			t.Fatalf("profile %s loaded channels %q, %q", tc.json, cfg.RuntimeChannel, cfg.AppUpdateChannel)
+		}
+	}
+}
+
 func TestEffectiveAgentTakeoverPauseSec(t *testing.T) {
 	for _, cfg := range []*Config{nil, {}} {
 		if got := cfg.EffectiveAgentTakeoverPauseSec(); got != 3 {

@@ -1,6 +1,8 @@
 package vmstart
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -12,7 +14,7 @@ func TestVMAffinityRoundTripAndResolve(t *testing.T) {
 
 	// Default when sidecar does not exist.
 	def := ReadVMAffinity(dir)
-	if def.Mode != AffinityAuto || !def.ShouldDisableEcoQoS() {
+	if def.Mode != AffinityAuto || def.ShouldDisableEcoQoS() {
 		t.Fatalf("unexpected default: %+v", def)
 	}
 
@@ -84,6 +86,34 @@ func TestVMAffinityRoundTripAndResolve(t *testing.T) {
 	}
 }
 
+func TestAffinityKeepsHostSchedulingUnlessExplicitlyConfigured(t *testing.T) {
+	rep := host.Report{LogicalCPUs: 32, HasHybridCores: true, PCoreMask: 0xffff, PCoreCount: 16}
+	dir := t.TempDir()
+	path := filepath.Join(dir, affinityConfigFile)
+	for _, saved := range []string{"", `{"mode":"auto"}`, `{"disable_eco_qos":false}`, "invalid"} {
+		if saved != "" {
+			if err := os.WriteFile(path, []byte(saved), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got := ResolveVMAffinity(ReadVMAffinity(dir), false, rep, 4)
+		if got.ShouldPin || got.DisableEcoQoS || got.EffectiveMode != AffinityAll || got.Mask != 0xffffffff {
+			t.Fatalf("unexpected overrides for %q: %+v", saved, got)
+		}
+	}
+	for _, choice := range []bool{true, false} {
+		if _, err := SaveVMAffinity(dir, VMAffinityConfig{Mode: AffinityAuto, DisableEcoQoS: &choice}, 32); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := SaveVMAffinity(dir, VMAffinityConfig{Mode: AffinityAll}, 32); err != nil {
+			t.Fatal(err)
+		}
+		if got := ReadVMAffinity(dir); got.ShouldDisableEcoQoS() != choice || got.Mode != AffinityAll {
+			t.Fatalf("affinity edit lost EcoQoS choice %t: %+v", choice, got)
+		}
+	}
+}
+
 func TestResolveVMAffinity358H(t *testing.T) {
 	nonLPE := []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}
 	rep := host.Report{
@@ -109,11 +139,11 @@ func TestResolveVMAffinity358H(t *testing.T) {
 		skip       bool
 		disableEco bool
 	}{
-		{"auto 3 vCPUs", DefaultVMAffinityConfig(), true, 3, AffinityPCores, 0x000F, true, false, true},
-		{"auto 4 vCPUs", DefaultVMAffinityConfig(), true, 4, AffinityNonLPE, 0x0FFF, true, false, true},
-		{"auto 8 vCPUs", DefaultVMAffinityConfig(), true, 8, AffinityNonLPE, 0x0FFF, true, false, true},
-		{"auto 11 vCPUs", DefaultVMAffinityConfig(), true, 11, AffinityNonLPE, 0x0FFF, true, false, true},
-		{"auto 12 vCPUs", DefaultVMAffinityConfig(), true, 12, AffinityAll, 0xFFFF, false, true, true},
+		{"auto 3 vCPUs", DefaultVMAffinityConfig(), true, 3, AffinityPCores, 0x000F, true, false, false},
+		{"auto 4 vCPUs", DefaultVMAffinityConfig(), true, 4, AffinityNonLPE, 0x0FFF, true, false, false},
+		{"auto 8 vCPUs", DefaultVMAffinityConfig(), true, 8, AffinityNonLPE, 0x0FFF, true, false, false},
+		{"auto 11 vCPUs", DefaultVMAffinityConfig(), true, 11, AffinityNonLPE, 0x0FFF, true, false, false},
+		{"auto 12 vCPUs", DefaultVMAffinityConfig(), true, 12, AffinityAll, 0xFFFF, false, true, false},
 		{"auto with EcoQoS enabled", VMAffinityConfig{Mode: AffinityAuto, DisableEcoQoS: &ecoOn}, true, 8, AffinityNonLPE, 0x0FFF, true, false, false},
 		{"global auto off", VMAffinityConfig{Mode: AffinityAuto, DisableEcoQoS: &ecoOn}, false, 8, AffinityAll, 0xFFFF, false, false, false},
 		{"explicit non_lpe with EcoQoS disabled", VMAffinityConfig{Mode: AffinityNonLPE, DisableEcoQoS: &ecoOff}, false, 8, AffinityNonLPE, 0x0FFF, true, false, true},

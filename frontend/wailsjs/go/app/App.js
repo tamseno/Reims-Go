@@ -490,6 +490,10 @@ export function RefreshHost() {
   return window['go']['app']['App']['RefreshHost']();
 }
 
+export function RefreshRemoteRuntimes() {
+  return window['go']['app']['App']['RefreshRemoteRuntimes']();
+}
+
 export function RemovePlugin(arg1, arg2) {
   return window['go']['app']['App']['RemovePlugin'](arg1, arg2);
 }

@@ -12,8 +12,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Nwflower/reims-go/pkg/atomicfile"
 	"github.com/Nwflower/reims-go/internal/host"
+	"github.com/Nwflower/reims-go/pkg/atomicfile"
 )
 
 const vmDisplayConfigFile = ".reims-go-display.json"
@@ -21,10 +21,44 @@ const nativeAspectLockRuntimeFile = ".reims-go-aspect-lock-runtime.json"
 
 const WindowAspectLockEnv = "REIMS_VGPU_WINDOW_LOCK_ASPECT"
 
+// HighRefreshEnv adds defaults for one Windows launch without forcing a
+// refresh rate. The runtime follows the display unless the VM specifies one.
+func HighRefreshEnv(env []string, extra map[string]any, borderless bool) []string {
+	// Preserve explicit overrides, including empty values. Windows environment
+	// names are case-insensitive, even when the source is a TOML table.
+	configured := func(key string) bool {
+		for name := range extra {
+			if strings.EqualFold(name, key) {
+				return true
+			}
+		}
+		for _, entry := range env {
+			name, _, _ := strings.Cut(entry, "=")
+			if strings.EqualFold(name, key) {
+				return true
+			}
+		}
+		return false
+	}
+	const path = "REIMS_VGPU_DISPLAY_PATH"
+	if configured(path) || configured("REIMS_VGPU_DESKTOP_COPY") {
+		return env
+	}
+	env = append(slices.Clip(env), path+"=dcomp")
+	if !borderless && !configured("REIMS_VGPU_WINDOW_BORDERLESS") {
+		env = append(env, "REIMS_VGPU_WINDOW_BORDERLESS=0")
+	}
+	if !borderless && !configured("REIMS_VGPU_KEEP_GUEST_MODE") && !configured("REIMS_VGPU_WINDOW_FIXED_MODE") {
+		env = append(env, "REIMS_VGPU_KEEP_GUEST_MODE=1")
+	}
+	return env
+}
+
 type VMDisplayConfig struct {
 	TargetDisplay   string `json:"target_display,omitempty"`
 	AutoResolution  bool   `json:"auto_resolution,omitempty"`
 	LockAspectRatio bool   `json:"lock_aspect_ratio,omitempty"`
+	HighRefresh     bool   `json:"high_refresh,omitempty"`
 }
 
 type NativeAspectLockRuntime struct {
@@ -130,7 +164,7 @@ func SaveVMDisplay(vmDir string, cfg VMDisplayConfig) (VMDisplayConfig, error) {
 	}
 	cfg.TargetDisplay = NormalizeTargetDisplay(cfg.TargetDisplay)
 	dst := filepath.Join(vmDir, vmDisplayConfigFile)
-	if cfg.TargetDisplay == "" && !cfg.AutoResolution && !cfg.LockAspectRatio {
+	if cfg.TargetDisplay == "" && !cfg.AutoResolution && !cfg.LockAspectRatio && !cfg.HighRefresh {
 		if err := os.Remove(dst); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return VMDisplayConfig{}, err
 		}

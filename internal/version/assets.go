@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+
+	"github.com/Nwflower/reims-go/internal/fetch"
 )
 
 const officialReleases = DefaultWebBase + "/" + DefaultReleasesRepo + "/releases"
@@ -17,10 +19,22 @@ func (s Source) platformTarget() string {
 	return runtime.GOOS + "-" + runtime.GOARCH
 }
 
+func (s Source) windowsFeed() bool {
+	return s.platformTarget() == "windows-amd64" && strings.EqualFold(s.Repo, fetch.WindowsReleasesRepo)
+}
+
 // Release discovery is shared. Manual updates only expose canonical links,
 // never arbitrary URLs supplied by a release feed.
 func (s Source) selectAsset(info *UpdateInfo, best releaseCandidate) {
 	target := s.platformTarget()
+	windows := s.windowsFeed()
+	const windowsReleases = DefaultWebBase + "/" + fetch.WindowsReleasesRepo + "/releases"
+	if windows {
+		if !safeTag.MatchString(best.rel.TagName) {
+			return
+		}
+		info.PageURL = windowsReleases + "/tag/" + best.rel.TagName
+	}
 	if strings.HasPrefix(target, "darwin-") {
 		info.PageURL = officialReleases
 		if s.Repo != DefaultReleasesRepo || !safeTag.MatchString(best.rel.TagName) {
@@ -37,6 +51,9 @@ func (s Source) selectAsset(info *UpdateInfo, best releaseCandidate) {
 		digest := parseSHA256Digest(a.Digest)
 		switch target {
 		case "windows-amd64":
+			if windows && (digest == "" || a.URL != windowsReleases+"/download/"+best.rel.TagName+"/"+a.Name) {
+				continue
+			}
 			if name != base+"windows-amd64.exe" && (name != base+"windows-amd64.zip" || digest == "") {
 				continue
 			}
@@ -57,6 +74,14 @@ func (s Source) selectAsset(info *UpdateInfo, best releaseCandidate) {
 			continue
 		}
 		info.AssetName, info.AssetSize, info.AssetSHA256, info.DownloadURL = a.Name, a.Size, digest, a.URL
+		// A desktop self-update keeps the installed runtime. Prefer the
+		// executable so the offline bundle is never downloaded in its place.
+		if windows {
+			if strings.HasSuffix(name, ".exe") {
+				return
+			}
+			continue
+		}
 		if strings.HasSuffix(name, ".zip") || target == "darwin-arm64" {
 			return
 		}

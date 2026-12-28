@@ -90,12 +90,22 @@ func ParseShow(name, text string) VMDetail {
 		case "qmp socket":
 			d.QMPSocket = config.ExpandHomePath(v)
 		case "cpus":
-			d.CPUs, _ = strconv.Atoi(v)
+			// Newer runtimes append topology or a host limit in parentheses.
+			// The leading count is the saved value, even on a smaller host.
+			count, _, _ := strings.Cut(v, " (")
+			d.CPUs, _ = strconv.Atoi(strings.TrimSpace(count))
 		case "memory":
 			d.Memory = v
 		case "disk":
 			d.Disk = v
 			low := strings.ToLower(v)
+			// A disk path may itself contain "nvme" or "virtio". Read the
+			// controller in "(format, controller, optional migration note)".
+			if idx := strings.LastIndex(low, " ("); idx >= 0 {
+				if _, details, ok := strings.Cut(low[idx:], ","); ok {
+					low, _, _ = strings.Cut(details, ",")
+				}
+			}
 			switch {
 			case strings.Contains(low, "nvme"):
 				d.DiskController = "nvme"

@@ -62,8 +62,10 @@ func isWire2Provider(m Manifest) bool {
 		return false
 	}
 	prefix := releasePrefix(m.Commit)
-	official := strings.EqualFold(m.UpstreamRepo, "https://github.com/"+DefaultReleasesRepo) ||
-		strings.EqualFold(m.UpstreamRepo, "https://git.lzgzxs.xyz/"+DefaultReleasesRepo)
+	// Wire-2 proofs cover the original immutable bundles, independently of
+	// which repository supplies new downloads on this host.
+	official := strings.EqualFold(m.UpstreamRepo, "https://github.com/"+upstreamRuntimeRepo) ||
+		strings.EqualFold(m.UpstreamRepo, "https://git.lzgzxs.xyz/"+upstreamRuntimeRepo)
 	return prefix != "" && len(m.FullCommit) == 40 && strings.Trim(m.FullCommit, "0123456789abcdef") == "" &&
 		strings.HasPrefix(m.FullCommit, prefix) && official
 }

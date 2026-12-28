@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { loadTestModule } from './load-test-module.mjs'
 
-const { describeRuntimeStatus, runtimePackages, sameRuntimeId } = await loadTestModule(`export * from './lib/runtimeStatus'`)
+const { describeRuntimeStatus, runtimeChoice, runtimePackages, sameRuntimeId } = await loadTestModule(`export * from './lib/runtimeStatus'`)
 
 const rt = (commit, active = false) => ({
   commit,
@@ -15,6 +15,18 @@ const remote = (commit) => ({
   commit,
   channel: 'stable',
   archive_size: 100,
+})
+
+test('online version selection survives a refresh without changing the latest release', () => {
+  const next = remote('6a1f03f')
+  const old = remote('3731afd-p2')
+  const installed = [rt('3731afd-p1'), { ...rt(old.commit), kind: 'stambha-hosted' }, rt('3731afd9-p2')]
+  const pick = runtimeChoice([next, old], old.commit, installed)
+  assert.equal(pick.selected, old)
+  assert.equal(pick.local, installed[2])
+  assert.equal(runtimeChoice([next], old.commit, installed).selected, next)
+  assert.equal(runtimeChoice(null, old.commit, installed).selected, undefined)
+  assert.equal(describeRuntimeStatus(installed, next).latestCommit, next.commit)
 })
 
 test('sameRuntimeId matches full and short commits with matching revision suffix', () => {

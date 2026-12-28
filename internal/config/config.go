@@ -8,8 +8,8 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/Nwflower/reims-go/pkg/atomicfile"
 	"github.com/Nwflower/reims-go/internal/i18n"
+	"github.com/Nwflower/reims-go/pkg/atomicfile"
 )
 
 type Config struct {
@@ -18,11 +18,11 @@ type Config struct {
 	ActiveRuntime string      `json:"active_runtime,omitempty"`
 	AutoPinPCores bool        `json:"auto_pin_pcores"`
 	DefaultGPU    string      `json:"default_gpu,omitempty"`
-	// RuntimeChannel is "stable" (default, also when empty) or "alpha" (legacy alias "candidate").
+	// RuntimeChannel accepts "stable" (also when empty) or "alpha" (legacy alias "candidate").
 	RuntimeChannel string `json:"runtime_channel,omitempty"`
 	QEMUASLR       bool   `json:"qemu_aslr,omitempty"`
-	// AppUpdateChannel is "stable" (default, also when empty), "alpha", or "dev":
-	// controls which Reims-Go client releases CheckAppUpdate offers, and whether
+	// AppUpdateChannel is "stable" (also when empty), "alpha", or "dev".
+	// It controls which Reims-Go client releases CheckAppUpdate offers, and whether
 	// previous executables/installers are kept on startup for rollback.
 	AppUpdateChannel string `json:"app_update_channel,omitempty"`
 	// MinimizeToTray keeps Reims-Go running in the Windows system tray when the
@@ -70,20 +70,28 @@ func (c *Config) ShouldMinimizeToTray() bool {
 	return *c.MinimizeToTray
 }
 
+// Keep both the location pointer and the fallback (pre-picker) folder
+// independent of other Reims-Go installations.
+const WindowsEditionDir = "reims-go-tamseno"
+
 func DefaultDataRoot() string {
 	if v := os.Getenv("REIMS_GO_DATA_ROOT"); v != "" {
 		return v
 	}
 	if runtime.GOOS == "windows" {
 		if st, err := os.Stat(`D:\`); err == nil && st.IsDir() {
-			return `D:\Data\reims-go`
+			return filepath.Join(`D:\Data`, WindowsEditionDir)
 		}
+	}
+	name := "reims-go-data"
+	if runtime.GOOS == "windows" {
+		name = WindowsEditionDir + "-data"
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return "reims-go-data"
+		return name
 	}
-	return filepath.Join(home, "reims-go-data")
+	return filepath.Join(home, name)
 }
 
 // ExpandHomePath resolves a leading ~ for the current user.
@@ -118,7 +126,7 @@ func DefaultConfigPath() string {
 }
 
 // LocationPath is the file that records the selected data folder for the next
-// launch. It lives in the user config directory under reims-go: %APPDATA%\reims-go
+// launch. It lives under %APPDATA%\reims-go-tamseno
 // on Windows, and $XDG_CONFIG_HOME/reims-go or ~/.config/reims-go on Unix.
 // REIMS_GO_LOCATION_FILE overrides it (testing the first-launch screen without
 // touching the real pointer).
@@ -129,6 +137,9 @@ func LocationPath() string {
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return ""
+	}
+	if runtime.GOOS == "windows" {
+		return filepath.Join(dir, WindowsEditionDir, "location.json")
 	}
 	return filepath.Join(dir, "reims-go", "location.json")
 }
@@ -215,12 +226,18 @@ func Resolve() (cfg *Config, needsSetup bool, err error) {
 }
 
 func Default() *Config {
-	return &Config{
+	cfg := &Config{
 		DataRoot:      CurrentDataRoot(),
 		Locale:        i18n.Auto,
-		AutoPinPCores: true,
+		AutoPinPCores: runtime.GOOS != "windows",
 		DefaultGPU:    "auto",
 	}
+	// Fresh Windows x64 installs use the fork's preview desktop and runtime.
+	if runtime.GOOS == "windows" && runtime.GOARCH == "amd64" {
+		cfg.RuntimeChannel = "alpha"
+		cfg.AppUpdateChannel = "alpha"
+	}
+	return cfg
 }
 
 func Load(path string) (*Config, error) {
@@ -246,6 +263,9 @@ func LoadExisting(path string) (*Config, error) {
 		return nil, err
 	}
 	cfg := Default()
+	// Before the preview fork, absent channel fields meant stable. Loading an
+	// existing profile must not opt its owner into prereleases.
+	cfg.RuntimeChannel, cfg.AppUpdateChannel = "", ""
 	disk := struct {
 		*Config
 		FullscreenHotkeyEnabled json.RawMessage `json:"fullscreen_hotkey_enabled"`

@@ -1,3 +1,7 @@
+# Reims-Go · Tamseno
+
+Windows x64 community distribution with a bundled runtime and separate desktop and runtime Alpha feeds. [Installation and rollback guide (中文)](./TAMSENO.md) · [Upstream project](https://github.com/Nwflower/Reims-Go)
+
 <p align="center">
   <strong>English</strong> · <a href="./README.zh-CN.md">简体中文</a>
 </p>
@@ -18,7 +22,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/macOS-Tahoe%2026-3b8cff?style=flat-square&logo=apple&logoColor=white&labelColor=1f2433" alt="macOS Tahoe 26" />
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-3b8cff?style=flat-square&labelColor=1f2433" alt="Windows 10 | 11 x64" />
-  <a href="https://github.com/Nwflower/Reims-Go/releases/latest"><img src="https://img.shields.io/github/v/release/Nwflower/Reims-Go?style=flat-square&label=release&color=3b8cff&labelColor=1f2433" alt="Latest release" /></a>
+  <a href="https://github.com/tamseno/Reims-Go/releases"><img src="https://img.shields.io/github/v/release/tamseno/Reims-Go?include_prereleases&style=flat-square&label=release&color=3b8cff&labelColor=1f2433" alt="Latest release" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-3b8cff?style=flat-square&labelColor=1f2433" alt="License Apache-2.0" /></a>
   <a href="https://discord.gg/Tj682rW5rS"><img src="https://img.shields.io/badge/Discord-Join-3b8cff?style=flat-square&logo=discord&logoColor=white&labelColor=1f2433" alt="Discord" /></a>
   <a href="https://qm.qq.com/q/TBmRJlVbSo"><img src="https://img.shields.io/badge/QQ%20Group-1136042744-3b8cff?style=flat-square&logo=qq&logoColor=white&labelColor=1f2433" alt="QQ Group 1136042744" /></a>
@@ -29,7 +33,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Nwflower/Reims-Go/releases/latest"><strong>Download</strong></a> ·
+  <a href="https://github.com/tamseno/Reims-Go/releases"><strong>Download</strong></a> ·
   <a href="https://reims.dev/en">Website</a> ·
   <a href="https://reims.dev/en/docs/quick-start">Docs</a> ·
   <a href="#quick-start">Quick Start</a> ·
@@ -52,7 +56,7 @@ Reims-Go is a community-built Windows desktop app for [reims-vgpu](https://githu
 > Early development. Testing so far has focused on NVIDIA RTX GPUs and macOS Tahoe 26; please report other setups to the [community](#community).
 
 <p align="center">
-  <a href="https://github.com/Nwflower/Reims-Go/releases/latest"><img src="https://img.shields.io/badge/Download-Windows%20x64-3b8cff?style=for-the-badge&logo=github&logoColor=white&labelColor=1f2433" alt="Download from GitHub Releases" /></a>
+  <a href="https://github.com/tamseno/Reims-Go/releases"><img src="https://img.shields.io/badge/Download-Windows%20x64-3b8cff?style=for-the-badge&logo=github&logoColor=white&labelColor=1f2433" alt="Download from GitHub Releases" /></a>
 </p>
 
 ## Features
@@ -96,9 +100,9 @@ There are also one-click restore points, instant VM clones, a tray mode and a co
 
 Reims-Go requires 64-bit Windows 10 or 11 with virtualization enabled in BIOS, a Vulkan-capable discrete GPU (NVIDIA RTX recommended), at least 16 GB of RAM, and at least 150 GB of free disk space outside the system drive.
 
-Download the executable from [Releases](https://github.com/Nwflower/Reims-Go/releases/latest) and double-click it.
+Download the `-windows-amd64-full.zip` bundle from [Releases](https://github.com/tamseno/Reims-Go/releases), extract all files and open the executable.
 
-1. Pick a data folder, check your PC, and install the runtime on first launch; if Windows virtualization is off, turn it on in one click and restart Windows.
+1. Choose an independent data folder. Leave the companion archive beside the executable for verified offline setup. WHPX must already be available.
 2. Click **+** in the sidebar and choose **Offline installer** as the source.
 3. Start the VM, click the keyboard icon in Recovery Terminal to start installing, and click **Exit recovery mode** once Setup Assistant appears.
 4. Click **Install…** on the Guest Tools row of the VM page, then run the displayed command in macOS Terminal.
@@ -121,7 +125,7 @@ reims-go vm start macos-tahoe | Out-Host      # Start the VM
 <details>
 <summary>Build from source</summary>
 
-With Go 1.27.5+, Node.js 22, pnpm 10 and the [Wails CLI](https://wails.io/docs/gettingstarted/installation) v2.17.1, run `wails build` in the repository root; the binary is written to `build\bin\reims-go.exe`. The runtime is built separately by the [Reims vGPU fork](https://github.com/reims-go/reims-vgpu).
+With Go 1.27.5+, Node.js 22, pnpm 10 and the [Wails CLI](https://wails.io/docs/gettingstarted/installation) v2.17.1, run `wails build` in the repository root; the binary is written to `build\bin\reims-go.exe`. The runtime is built separately by the [Reims vGPU fork](https://github.com/tamseno/reims-vgpu).
 
 On Apple silicon, the experimental client uses the standalone Nivfold runner instead of the Windows QEMU runtime. Run `sh build.sh` in a separate `nivfold` checkout first. Building the runner requires Xcode with Swift 6, and running it requires macOS 13 or later. The example assumes sibling checkouts; omit `--runtime` to build only the client.
 

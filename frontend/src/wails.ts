@@ -166,6 +166,7 @@ export const api = {
   GetVMInfo: boundGo.GetVMInfo as (driverID: string, name: string) => Promise<VMInfo>,
   ListInstallers: boundGo.ListInstallers as () => Promise<CachedInstaller[] | null>,
   ListRemoteRuntimes: boundGo.ListRemoteRuntimes as () => Promise<RemoteRuntime[] | null>,
+  RefreshRemoteRuntimes: boundGo.RefreshRemoteRuntimes as () => Promise<RemoteRuntime[] | null>,
   SuggestDataRoots: boundGo.SuggestDataRoots as () => Promise<DataRootChoice[] | null>,
   ListPlugins: boundGo.ListPlugins as () => Promise<PluginInfo[] | null>,
   InspectPluginArchive: boundGo.InspectPluginArchive as (path: string) => Promise<ScanReport>,

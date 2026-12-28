@@ -26,6 +26,14 @@ export function runtimePackages(installed: InstalledRuntime[]) {
   }))
 }
 
+/** Keep a chosen release across refreshes while it is still on the channel. */
+export function runtimeChoice(remote: RemoteRuntime[] | null, choice: string, installed: InstalledRuntime[]) {
+  const selected = remote?.find((r) => r.commit === choice) ?? remote?.[0]
+  const local = selected && installed.find((r) =>
+    isDefaultRuntime(r) && !r.bundled_with && sameRuntimeId(r.commit, selected.commit))
+  return { selected, local }
+}
+
 export function describeRuntimeStatus(runtimes: InstalledRuntime[], latest?: RemoteRuntime): RuntimeStatus {
   const installed = runtimes.filter(isDefaultRuntime)
   const active = installed.find((i) => i.active) ?? (installed.length === 1 && !installed[0].bundled_with ? installed[0] : undefined)

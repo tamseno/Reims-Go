@@ -1,0 +1,7 @@
+{
+  "group": "new",
+  "order": 30,
+  "authors": ["tamseno"],
+  "zh": "在 Windows 上，可以为单台 macOS 虚拟机开启高刷新率模式。支持的运行时会使用 DirectComposition，调整窗口大小时保持客体分辨率。默认关闭，保留现有刷新率和全屏设置。",
+  "en": "Windows users can enable high refresh rate mode per macOS VM. Compatible runtimes use DirectComposition and keep the guest resolution when the window is resized. The mode defaults to off and preserves existing refresh rate and fullscreen settings."
+}

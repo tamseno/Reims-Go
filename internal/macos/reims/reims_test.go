@@ -71,6 +71,24 @@ func TestBuildCreateArgs(t *testing.T) {
 	}
 }
 
+func TestParseShowCPUCountAndCurrentDiskController(t *testing.T) {
+	for _, tc := range []struct {
+		cpus, disk, controller string
+		want                   int
+	}{
+		{"8", "disk.qcow2 (qcow2, SATA)", "ahci", 8},
+		{"16 (8 cores, 2 threads each)", "disk.qcow2 (qcow2, NVMe)", "nvme", 16},
+		{"32 (this host gives reims-ctl 16 threads: the VM gets 16)", "nvme.raw (raw, SATA, NVMe from its next start)", "ahci", 32},
+		{"4", "nvme.qcow2 (qcow2, virtio)", "virtio", 4},
+		{"unknown (8 cores)", "virtio.qcow2 (qcow2, SATA)", "ahci", 0},
+	} {
+		got := ParseShow("vm", "  cpus          "+tc.cpus+"\n  disk          "+tc.disk+"\n")
+		if got.CPUs != tc.want || got.DiskController != tc.controller {
+			t.Errorf("%q, %q: got %d CPUs and %q, want %d and %q", tc.cpus, tc.disk, got.CPUs, got.DiskController, tc.want, tc.controller)
+		}
+	}
+}
+
 func TestParseShowRedactsMACAndDetectsInstaller(t *testing.T) {
 	sample := `m0
   state         stopped

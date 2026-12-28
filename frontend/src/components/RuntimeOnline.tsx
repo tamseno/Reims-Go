@@ -1,12 +1,12 @@
 import { CircuitBoard, Cpu, Download, ExternalLink, PackagePlus, Pause, RefreshCw } from 'lucide-react'
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import '../i18n/domains/wizard.gen'
 import { I18nKey, t } from '../i18n'
-import { describeRuntimeStatus, runtimePackages } from '../lib/runtimeStatus'
+import { describeRuntimeStatus, runtimeChoice, runtimePackages } from '../lib/runtimeStatus'
 import { hasStambhaRuntime, STAMBHA_RUNTIME_KIND } from '../lib/endpoints'
 import { InstalledRuntime, Locale, RemoteRuntime, Task } from '../types'
 import { Button, IconButton } from '../ui/controls'
-import { Segmented, Switch } from '../ui/settings'
+import { PopupSelect, Segmented, Switch } from '../ui/settings'
 import { api } from '../wails'
 import { TaskProgressInline } from './TaskProgressInline'
 
@@ -122,12 +122,20 @@ export const RuntimeOnline: React.FC<Props> = ({ locale, channel, installed, tas
   const [remote, setRemote] = useState<RemoteRuntime[] | null>(null)
   const [error, setError] = useState('')
   const [reload, setReload] = useState(0)
+  const [choice, setChoice] = useState('')
+  const forceNext = useRef(false)
+  const refresh = () => {
+    forceNext.current = true
+    setReload((n) => n + 1)
+  }
 
   useEffect(() => {
     let live = true
     setRemote(null)
     setError('')
-    api.ListRemoteRuntimes()
+    const request = forceNext.current ? api.RefreshRemoteRuntimes() : api.ListRemoteRuntimes()
+    forceNext.current = false
+    request
       .then((list) => { if (live) setRemote(list ?? []) })
       .catch((e) => { if (live) setError(String(e).replace(/^Error:\s*/, '')) })
     return () => { live = false }
@@ -135,6 +143,9 @@ export const RuntimeOnline: React.FC<Props> = ({ locale, channel, installed, tas
 
   const latest = remote?.[0]
   const { active, latestCommit, activeIsLatest, updatable, switchRecommended } = describeRuntimeStatus(installed, latest)
+  // The latest badge tracks the feed even while an older release is selected.
+  const { selected, local } = runtimeChoice(remote, choice, installed)
+  const selectedActive = local && (local.active || local.commit === (active?.bundled_with || active?.commit))
   const qemuVersion = formatQemuVersion(active?.manifest.qemu_version)
   const activePackage = active && runtimePackages(installed).find(({ runtime, legacy }) => legacy && runtime.commit === (active.bundled_with || active.commit))
   const running = task?.status === 'running'
@@ -152,8 +163,6 @@ export const RuntimeOnline: React.FC<Props> = ({ locale, channel, installed, tas
         {[qemuVersion, tr('runtimeRecommendLatest', { v: latest.commit })].filter(Boolean).join(' · ')}
       </div>
     )
-  } else if (active && !updatable) {
-    sub = qemuVersion && <div className="row-sub">{qemuVersion}</div>
   } else if (error) {
     const isRateLimit = /rate limit|HTTP 403|HTTP 429/i.test(error)
     const msg = isRateLimit ? tr('runtimeLookupRateLimit') : `${tr('runtimeLookupFailed')}: ${error}`
@@ -162,6 +171,8 @@ export const RuntimeOnline: React.FC<Props> = ({ locale, channel, installed, tas
     sub = <div className="row-sub">…</div>
   } else if (!latest) {
     sub = <div className="row-sub">{tr('runtimeNoneOnChannel')}</div>
+  } else if (active && !updatable) {
+    sub = qemuVersion && <div className="row-sub">{qemuVersion}</div>
   } else {
     sub = (
       <div className="row-sub">
@@ -194,17 +205,33 @@ export const RuntimeOnline: React.FC<Props> = ({ locale, channel, installed, tas
         <div className="row-right">
           {running && task?.cancelable ? (
             <IconButton label={tr('pauseDownload')} icon={<Pause size={16} />} onClick={() => onCancel(task.id)} />
-          ) : !running && error ? (
-            <Button icon={<RefreshCw size={14} />} onClick={() => setReload((n) => n + 1)}>
-              {tr('runtimeRetry')}
-            </Button>
-          ) : !running && updatable ? (
-            <Button variant="primary" icon={<Download size={14} />} onClick={() => onInstall(latest!.commit)}>
-              {tr(active ? 'runtimeUpdate' : 'runtimeInstall')}
-            </Button>
+          ) : !running ? (
+            <IconButton label={tr(error ? 'runtimeRetry' : 'refresh')} icon={<RefreshCw size={15} />}
+              busy={!remote && !error} onClick={refresh} />
           ) : null}
         </div>
       </div>
+      {remote && selected && !running && (
+        <div className="row">
+          <div className="row-main">
+            <PopupSelect label={tr('runtimeOnline')} value={selected.commit} onChange={setChoice}
+              options={remote.map((r, i) => ({
+                value: r.commit,
+                label: r.commit,
+                detail: [i === 0 && tr('runtimeLatestBadge'), tr(`runtimeChannel_${r.channel}` as I18nKey), r.archive_size > 0 && gb(r.archive_size)].filter(Boolean).join(' · '),
+              }))} />
+          </div>
+          <div className="row-right">
+            {selectedActive ? <span className="badge rg-p-badge">{tr('runtimeCurrent')}</span> : local ? (
+              <Button onClick={() => onActivate(local.commit)}>{tr('activate')}</Button>
+            ) : (
+              <Button variant="primary" icon={<Download size={14} />} onClick={() => onInstall(selected.commit)}>
+                {tr(active && selected === latest ? 'runtimeUpdate' : 'runtimeInstall')}
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
       {activePackage?.legacy && (
         <div className="row runtime-mode-row">
           <div className="row-main">
@@ -222,7 +249,7 @@ export const RuntimeOnline: React.FC<Props> = ({ locale, channel, installed, tas
           <div className="row-sub">{tr('runtimeAlphaHint')}</div>
         </div>
         <div className="row-right">
-          <Switch label={tr('runtimeAlpha')} checked={channel === 'alpha'} onChange={onChannel} />
+          <Switch label={tr('runtimeAlpha')} checked={channel === 'alpha'} onChange={(alpha) => { setChoice(''); onChannel(alpha) }} />
         </div>
       </div>
     </>

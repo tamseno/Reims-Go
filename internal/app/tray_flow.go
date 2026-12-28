@@ -18,7 +18,7 @@ func (a *App) startTray() {
 	if shuttingDown {
 		return
 	}
-	mgr, err := tray.Start(a.shell.trayIcon, "Reims-Go", tray.Callbacks{
+	mgr, err := tray.Start(a.shell.trayIcon, "Reims-Go · Tamseno", tray.Callbacks{
 		OnShow: func() {
 			a.showMainWindow()
 		},

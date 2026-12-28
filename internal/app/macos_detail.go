@@ -140,6 +140,7 @@ func (a *App) populateMacOSDisplaySettings(detail *reims.VMDetail, pid int, samp
 	display := vmstart.ReadVMDisplay(detail.Directory)
 	detail.AutoResolution = vmstart.SupportsAutoResolution(detail.Graphics) && display.AutoResolution
 	detail.LockAspectRatio = vmstart.SupportsAspectLock(detail.Graphics) && display.LockAspectRatio
+	detail.HighRefresh = display.HighRefresh
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	detail.NativeWindowAspectLock = a.nativeAspectLockedLocked(vmKey(detail.Name), detail.Directory, detail.State, pid, sampledAt)

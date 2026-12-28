@@ -120,24 +120,29 @@ func TestCreateDefaultNVMeAndPreview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(cmdAhciCaptureOn, "&& reims-ctl set") {
-		t.Fatalf("PreviewCreateCommand should omit set step for ahci + capture=true: %q", cmdAhciCaptureOn)
+	if !strings.HasSuffix(cmdAhciCaptureOn, "&& reims-ctl set macos-tahoe --disk-controller ahci") {
+		t.Fatalf("preview must preserve explicit SATA on NVMe-default runtimes: %q", cmdAhciCaptureOn)
 	}
 }
 
-func TestPostCreateSetOptsAndPreviewWithCapture(t *testing.T) {
+func TestPostCreateSetOptsAcrossControllerDefaults(t *testing.T) {
 	for _, tc := range []struct {
-		name, controller, wantSet string
-		supported                 bool
+		name, current, controller, wantSet string
+		supported                          bool
 	}{
-		{name: "legacy NVMe", controller: "nvme", supported: true, wantSet: "set test --disk-controller nvme --capture false"},
-		{name: "modern NVMe", controller: "nvme", wantSet: "set test --disk-controller nvme"},
-		{name: "legacy AHCI", controller: "ahci", supported: true, wantSet: "set test --capture false"},
-		{name: "modern AHCI", controller: "ahci"},
+		{name: "legacy NVMe", current: "ahci", controller: "nvme", supported: true, wantSet: "set test --disk-controller nvme --capture false"},
+		{name: "modern NVMe", current: "nvme", controller: "nvme"},
+		{name: "legacy AHCI", current: "ahci", controller: "ahci", supported: true, wantSet: "set test --capture false"},
+		{name: "modern AHCI", current: "nvme", controller: "ahci", wantSet: "set test --disk-controller ahci"},
+		{name: "legacy no capture", current: "ahci", controller: "ahci"},
+		{name: "modern with capture", current: "nvme", controller: "ahci", supported: true, wantSet: "set test --disk-controller ahci --capture false"},
+		{name: "explicit virtio", current: "nvme", controller: "virtio", wantSet: "set test --disk-controller virtio"},
+		{name: "unknown runtime default", controller: "ahci", wantSet: "set test --disk-controller ahci"},
+		{name: "client default", current: "ahci", wantSet: "set test --disk-controller nvme"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			opts := CreateOpts{Name: "test", MacOS: "tahoe", DiskController: tc.controller}
-			postSet, ok := PostCreateSetOptsWithCapture(opts, tc.supported)
+			postSet, ok := PostCreateSetOpts(opts, tc.current, tc.supported)
 			if ok != (tc.wantSet != "") {
 				t.Fatalf("post-create set needed = %t, want %q", ok, tc.wantSet)
 			}
@@ -149,8 +154,12 @@ func TestPostCreateSetOptsAndPreviewWithCapture(t *testing.T) {
 			}
 			cmd, err := PreviewCreateCommandWithCapture(opts, tc.supported)
 			_, set, _ := strings.Cut(cmd, " && reims-ctl ")
-			if err != nil || set != tc.wantSet {
-				t.Fatalf("preview = %q, err = %v, want set %q", cmd, err, tc.wantSet)
+			wantPreview := "set test --disk-controller " + EffectiveCreateDiskController(opts)
+			if tc.supported {
+				wantPreview += " --capture false"
+			}
+			if err != nil || set != wantPreview {
+				t.Fatalf("preview = %q, err = %v, want set %q", cmd, err, wantPreview)
 			}
 		})
 	}

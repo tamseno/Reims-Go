@@ -217,6 +217,7 @@ func PrepareColdStartDisplay(ctx context.Context, c *reims.Client, cur *reims.VM
 	if c.DisplayFixedMode && vmstart.UsesFixedGuestMode(cur.Directory, displays, cur.Borderless, cur.Resolution) {
 		c.Env = append(c.Env, "REIMS_VGPU_WINDOW_FIXED_MODE=1")
 	}
+	c.PrepareHighRefresh(*cur)
 	return prepareWindowAspectLock(c, *cur), nil
 }
 

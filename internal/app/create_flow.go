@@ -195,7 +195,7 @@ func (a *App) createVMFlow(opts reims.CreateOpts, connectedDisplays func() []hos
 		finishTask(err)
 		return err
 	}
-	if postSet, ok := reims.PostCreateSetOptsWithCapture(opts, c.AllowsSetCapture()); ok {
+	if postSet, ok := reims.PostCreateSetOpts(opts, det.DiskController, c.AllowsSetCapture()); ok {
 		var parts []string
 		if postSet.DiskController != "" {
 			parts = append(parts, "disk="+strings.ToUpper(postSet.DiskController))

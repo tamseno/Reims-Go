@@ -53,8 +53,8 @@ var (
 )
 
 const (
-	trayWindowClass = "ReimsGoTrayWindowClass"
-	trayWindowTitle = "Reims-Go Tray"
+	trayWindowClass = "ReimsGoTamsenoTrayWindowClass"
+	trayWindowTitle = "Reims-Go Tamseno Tray"
 
 	wmDestroy     = 0x0002
 	wmClose       = 0x0010

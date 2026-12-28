@@ -4,15 +4,12 @@ package app
 // (runtimes, VMs, installers and caches all live under it).
 
 import (
-	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/Nwflower/reims-go/internal/config"
 	"github.com/Nwflower/reims-go/internal/dataroot"
 	"github.com/Nwflower/reims-go/internal/i18n"
-	rt "github.com/Nwflower/reims-go/internal/runtime"
 	hostsvc "github.com/Nwflower/reims-go/internal/service/host"
 	"github.com/Nwflower/reims-go/internal/version"
 )
@@ -23,7 +20,7 @@ type DataRootChoice = hostsvc.DataRootChoice
 // DataRootCheck describes a folder the user is about to choose.
 type DataRootCheck = hostsvc.DataRootCheck
 
-// SuggestDataRoots offers <drive>\Data\reims-go on each fixed drive, the
+// SuggestDataRoots offers an edition-specific folder on each fixed drive, the
 // non-system drive with the most free space first.
 func (a *App) SuggestDataRoots() []DataRootChoice {
 	return hostsvc.SuggestDataRoots()
@@ -59,27 +56,8 @@ func (a *App) CompleteSetup(dir string) error {
 			return dataroot.Error(i18n.EffectiveLocale(locale), st)
 		}
 
-		cfgPath := filepath.Join(dir, "reims-go.json")
-		_, existingCfgErr := os.Stat(cfgPath)
-		cfg, err := config.Load(cfgPath)
+		cfg, recordedOldRoot, err := hostsvc.SetupDataRoot(a.baseCtx(), dir, locale)
 		if err != nil {
-			return fmt.Errorf("read %s: %w", cfgPath, err)
-		}
-		recordedOldRoot := ""
-		if existingCfgErr == nil {
-			recordedOldRoot = cfg.DataRoot
-		}
-		cfg.DataRoot = dir
-		if existingCfgErr != nil {
-			cfg.Locale = locale // a new folder keeps the language picked on this screen
-		}
-		if err := cfg.EnsureDirs(); err != nil {
-			return err
-		}
-		if err := hostsvc.CheckWritable(dir); err != nil {
-			return err
-		}
-		if err := rt.SavePreferences(cfg); err != nil {
 			return err
 		}
 		if err := config.SaveLocation(dir); err != nil {

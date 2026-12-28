@@ -2,6 +2,12 @@
   "$schema": "https://wails.io/schemas/config.v2.json",
   "name": "reims-go",
   "outputfilename": "reims-go",
+  "info": {
+    "companyName": "Tamseno",
+    "productName": "Reims-Go · Tamseno",
+    "productVersion": "0.3.2",
+    "comments": "Community distribution based on Nwflower/Reims-Go"
+  },
   "frontend:install": "pnpm install",
   "frontend:build": "pnpm run build",
   "frontend:dev:watcher": "pnpm run dev",

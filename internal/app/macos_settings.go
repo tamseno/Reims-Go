@@ -194,6 +194,7 @@ func pendingVMSettingsChanges(outcome macosdriver.SettingsOutcome, opts reims.Se
 		{opts.CPUs > 0, PendingChange{Field: "cpus", From: strconv.Itoa(before.CPUs), To: strconv.Itoa(after.CPUs)}},
 		{opts.Memory != "", PendingChange{Field: "memory", From: before.Memory, To: after.Memory}},
 		{opts.AutoResolution != nil, PendingChange{Field: "auto_resolution", From: strconv.FormatBool(before.AutoResolution), To: strconv.FormatBool(after.AutoResolution)}},
+		{opts.HighRefresh != nil, PendingChange{Field: "high_refresh", From: strconv.FormatBool(before.HighRefresh), To: strconv.FormatBool(after.HighRefresh)}},
 		{opts.Resolution != "", PendingChange{Field: "resolution", From: before.Resolution, To: after.Resolution}},
 		{opts.GPU != "", PendingChange{Field: "gpu", From: before.GPU, To: after.GPU}},
 		{opts.Displays > 0, PendingChange{Field: "displays", From: strconv.Itoa(before.Displays), To: strconv.Itoa(after.Displays)}},

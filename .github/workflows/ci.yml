@@ -125,7 +125,7 @@ jobs:
 
   rolling-release:
     needs: verify
-    if: needs.verify.outputs.rolling == 'true'
+    if: github.repository == 'Nwflower/Reims-Go' && needs.verify.outputs.rolling == 'true'
     permissions:
       contents: write
     uses: ./.github/workflows/dev-release.yml

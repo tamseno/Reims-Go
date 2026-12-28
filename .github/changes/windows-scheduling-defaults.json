@@ -1,0 +1,7 @@
+{
+  "group": "improvements",
+  "order": 31,
+  "authors": ["tamseno"],
+  "zh": "Windows 客户端默认不再将虚拟机绑定到性能核，也不会主动更改进程的 EcoQoS 设置。已有的处理器亲和性和 EcoQoS 选择会保留。",
+  "en": "The Windows client now leaves processor affinity and EcoQoS unchanged by default. Existing affinity and EcoQoS preferences are preserved."
+}

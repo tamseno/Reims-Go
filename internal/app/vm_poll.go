@@ -313,7 +313,7 @@ func trayTooltip(loc i18n.Locale, vms []driver.VMListItem) string {
 		}
 	}
 	if running == 0 {
-		return "Reims-Go"
+		return "Reims-Go · Tamseno"
 	}
 	return i18n.M(i18n.EffectiveLocale(loc), "tray.running", i18n.Vars{"count": running})
 }

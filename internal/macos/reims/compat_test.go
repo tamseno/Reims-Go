@@ -442,7 +442,7 @@ func TestPostCreateKeepsCaptureOffWhenHelpFails(t *testing.T) {
 	c, dir := captureTestClient(t, "error")
 	off := false
 	opts := CreateOpts{Name: "test", DiskController: "ahci", Capture: &off}
-	postSet, ok := PostCreateSetOptsWithCapture(opts, c.AllowsSetCapture())
+	postSet, ok := PostCreateSetOpts(opts, "ahci", c.AllowsSetCapture())
 	if !ok || postSet.Capture == nil || *postSet.Capture {
 		t.Fatalf("post-create options = %+v, ok = %t, want capture disabled", postSet, ok)
 	}

@@ -547,6 +547,7 @@ export function pendingChangeText(locale: Locale, p: { field: string; from: stri
     displays: { label: 'displays', fmt: (v) => v },
     borderless: { label: 'borderless', fmt: bool },
     lock_aspect_ratio: { label: 'lockAspectRatio', fmt: bool },
+    high_refresh: { label: 'highRefresh', fmt: bool },
     nested_virt: { label: 'nestedVirtLabel', fmt: bool },
     audio: { label: 'fieldAudio', fmt: bool },
     audio_backend: { label: 'fieldAudio', fmt: (v) => v },

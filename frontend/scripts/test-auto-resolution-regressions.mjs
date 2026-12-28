@@ -198,6 +198,19 @@ test('R3 #3 & #6: turning off auto includes fixed resolution; switching to SVGA 
   )
 })
 
+test('high refresh is opt-in, reversible, and does not overwrite display settings', () => {
+  const base = { name: 'mac', graphics: 'reims-vgpu', borderless: true, resolution: '2880x1800' }
+  for (const high_refresh of [true, false]) {
+    assert.deepEqual(mod.buildSettingsSaveDiff('mac', ['high_refresh'], { ...base, high_refresh }),
+      { name: 'mac', high_refresh })
+  }
+  assert.deepEqual(mod.buildSettingsSaveDiff('mac', ['graphics'], { ...base, graphics: 'vmware-svga', high_refresh: true }),
+    { name: 'mac', graphics: 'vmware-svga' })
+  const change = { field: 'high_refresh', from: 'false', to: 'true' }
+  assert.equal(mod.pendingChangeText('zh-CN', change, host4K150), '高刷新率模式 关闭 → 开启')
+  assert.equal(mod.pendingChangeText('en-US', change, host4K150), 'High refresh rate mode Off → On')
+})
+
 test('lock_aspect_ratio save diff, vmware-svga clearing, and pendingChangeText formatting', () => {
   const baseVgpuOff = {
     name: 'mac',

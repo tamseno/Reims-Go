@@ -1,7 +1,7 @@
 package runtime
 
 // Online install reads runtime packages tagged "runtime-<commit>" from the
-// Reims vGPU fork's GitHub Releases (archive, matching source archive, and
+// platform's GitHub Releases feed (archive, matching source archive, and
 // SHA256SUMS.txt). GitHub prereleases map to the alpha channel; full releases
 // map to the stable channel.
 
@@ -27,7 +27,8 @@ import (
 )
 
 const (
-	DefaultReleasesRepo  = "reims-go/reims-vgpu"
+	DefaultReleasesRepo  = fetch.RuntimeReleasesRepo
+	upstreamRuntimeRepo  = "reims-go/reims-vgpu"
 	fallbackReleasesRepo = "Nwflower/Reims-Go"
 	DefaultAPIBase       = "https://api.github.com"
 	DefaultWebBase       = "https://github.com"
@@ -135,12 +136,11 @@ func (s Source) webBase() string {
 }
 
 // ListRemote lists published runtime packages, newest first. Alpha runtimes
-// are included only when includeAlpha is set. If the default repository cannot
-// be listed or yields no usable releases for the requested channel, it tries
-// the fallback Reims-Go releases repository.
+// are included only when includeAlpha is set. Only the original runtime feed
+// has a second publisher. The Windows fork never falls back across repositories.
 func (s Source) ListRemote(ctx context.Context, includeAlpha bool) ([]Remote, error) {
 	list, err := s.listRemote(ctx, includeAlpha)
-	if (err == nil && len(list) > 0) || !strings.EqualFold(s.Repo, DefaultReleasesRepo) || ctx.Err() != nil {
+	if (err == nil && len(list) > 0) || !strings.EqualFold(s.Repo, upstreamRuntimeRepo) || ctx.Err() != nil {
 		return list, err
 	}
 
@@ -185,12 +185,15 @@ func (s Source) listRemote(ctx context.Context, includeAlpha bool) ([]Remote, er
 			continue
 		}
 		commit := strings.TrimPrefix(r.TagName, runtimeTagPrefix)
+		if s.windowsFeed() && releasePrefix(commit) == "" {
+			continue
+		}
 		pub := r.PublishedAt
 		if pub == "" {
 			pub = r.CreatedAt
 		}
 		pageURL := r.HTMLURL
-		if pageURL == "" && s.webBase() != "" {
+		if (pageURL == "" || s.windowsFeed()) && s.webBase() != "" {
 			pageURL = fmt.Sprintf("%s/%s/releases/tag/%s", s.webBase(), s.Repo, r.TagName)
 		}
 		rem := Remote{
@@ -208,11 +211,30 @@ func (s Source) listRemote(ctx context.Context, includeAlpha bool) ([]Remote, er
 				sawHostArchive = true
 			}
 		}
-		if includeRemote(rem, includeAlpha) {
+		if includeRemote(rem, includeAlpha) && s.matchesRelease(rem) {
 			out = append(out, rem)
 		}
 	}
 	return finalizeRemoteList(out, sawHostArchive)
+}
+
+func (s Source) windowsFeed() bool {
+	return strings.EqualFold(s.Repo, fetch.WindowsReleasesRepo)
+}
+
+// The API and Atom fallback must agree on the package, its sources and the
+// checksum file. A link to a different publisher or release cannot supply one.
+func (s Source) matchesRelease(r Remote) bool {
+	if !s.windowsFeed() {
+		return true
+	}
+	if releasePrefix(r.Commit) == "" || r.Tag != runtimeTagPrefix+r.Commit || s.webBase() == "" {
+		return false
+	}
+	base := s.webBase() + "/" + s.Repo + "/releases/download/" + r.Tag + "/"
+	return r.ArchiveName == HostRuntimeArchiveName(r.Commit) &&
+		r.ArchiveURL == base+r.ArchiveName && r.SumsURL == base+sumsAsset &&
+		r.SourceName == "reims-runtime-src-"+r.Commit+".tar.zst" && r.SourceURL == base+r.SourceName
 }
 
 func applyRuntimeAsset(rem *Remote, commit, name, url string, size int64) bool {
@@ -309,6 +331,9 @@ func (s Source) listRemoteWeb(ctx context.Context, includeAlpha bool) ([]Remote,
 			continue
 		}
 		commit := strings.TrimPrefix(tag, runtimeTagPrefix)
+		if s.windowsFeed() && (releasePrefix(commit) == "" || pageURL != web+"/"+s.Repo+"/releases/tag/"+tag) {
+			continue
+		}
 		channel := ChannelAlpha
 		if !isAlphaRelease(false, e.Title) {
 			tagURL := fmt.Sprintf("%s/%s/releases/tag/%s", web, s.Repo, tag)
@@ -344,7 +369,7 @@ func (s Source) listRemoteWeb(ctx context.Context, includeAlpha bool) ([]Remote,
 				sawHostArchive = true
 			}
 		}
-		if includeRemote(rem, includeAlpha) {
+		if includeRemote(rem, includeAlpha) && s.matchesRelease(rem) {
 			out = append(out, rem)
 		}
 	}
@@ -411,6 +436,9 @@ type Progress = fetch.Progress
 // Download fetches r's archive into dir, continuing a partial download, and
 // checks it against the release's SHA256SUMS.txt. It returns the archive path.
 func (s Source) Download(ctx context.Context, r Remote, dir string, onProgress Progress) (string, error) {
+	if !s.matchesRelease(r) {
+		return "", fmt.Errorf("runtime %q does not match the selected release repository", r.Commit)
+	}
 	want, err := fetch.ExpectedSum(ctx, s.client(), r.SumsURL, r.ArchiveName)
 	if err != nil {
 		return "", err
@@ -419,6 +447,19 @@ func (s Source) Download(ctx context.Context, r Remote, dir string, onProgress P
 		return "", err
 	}
 	return fetch.Resume(ctx, s.client(), r.ArchiveURL, filepath.Join(dir, r.ArchiveName), r.ArchiveSize, want, onProgress)
+}
+
+// InstallDownload binds a fork download to the selected release before the
+// runtime directory is replaced. Local imports and other feeds keep their
+// existing manifest compatibility rules.
+func (s Source) InstallDownload(cfg *config.Config, r Remote, archivePath string) (*Installed, error) {
+	if !s.windowsFeed() {
+		return InstallFromArchive(cfg, archivePath)
+	}
+	if !s.matchesRelease(r) {
+		return nil, fmt.Errorf("runtime %q does not match the selected release repository", r.Commit)
+	}
+	return installArchive(cfg, archivePath, "", &r)
 }
 
 // DownloadsDir is where runtime archives are downloaded before install.

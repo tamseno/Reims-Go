@@ -14,10 +14,8 @@ import (
 	"time"
 
 	"github.com/Nwflower/reims-go/internal/config"
-	"github.com/Nwflower/reims-go/internal/envutil"
 	"github.com/Nwflower/reims-go/internal/fetch"
 	"github.com/Nwflower/reims-go/internal/filelock"
-	"github.com/Nwflower/reims-go/internal/host"
 	"github.com/Nwflower/reims-go/pkg/archive"
 	"github.com/klauspost/compress/zstd"
 )
@@ -361,43 +359,12 @@ func samePath(a, b string) bool {
 	return filepath.Clean(aa) == filepath.Clean(bb)
 }
 
-// BuildChildEnv returns an environment isolated under cfg.DataRoot for invoking runtime tools.
-func BuildChildEnv(cfg *config.Config, rt Installed) []string {
-	binDir := filepath.Join(rt.Dir, "bin")
-	tmpDir := cfg.TempDir()
-	_ = os.MkdirAll(tmpDir, 0o755)
-	// Redirect TEMP/TMP/TMPDIR into DataRoot so QEMU's snapshot=on temporary
-	// overlay does not write into C:\Users\<non-ASCII>\AppData\Local\Temp
-	// (MinGW QEMU's open() fails with ENOENT on non-ASCII Windows usernames).
-	overrides := map[string]string{
-		"XDG_CONFIG_HOME": cfg.XDGConfigDir(),
-		"XDG_DATA_HOME":   cfg.XDGDataDir(),
-		"XDG_CACHE_HOME":  cfg.XDGCacheDir(),
-		"TEMP":            tmpDir,
-		"TMP":             tmpDir,
-		"TMPDIR":          tmpDir,
-	}
-	if envName := rt.runtimeSpec().ControlQemuEnv; envName != "" {
-		overrides[envName] = rt.QemuPath()
-	}
-	if rt.BundledWith != "" {
-		overrides["REIMS_CTL_UTIL"] = rt.ReimsUtilPath()
-	}
-	if libDir := filepath.Join(rt.Dir, "lib"); runtime.GOOS != "windows" {
-		if st, err := os.Stat(libDir); err == nil && st.IsDir() {
-			if current := os.Getenv("LD_LIBRARY_PATH"); current != "" {
-				overrides["LD_LIBRARY_PATH"] = libDir + string(os.PathListSeparator) + current
-			} else {
-				overrides["LD_LIBRARY_PATH"] = libDir
-			}
-		}
-	}
-	host.ConfigureVulkanDrivers()
-	return envutil.MergeEnv(os.Environ(), overrides, binDir)
-}
-
 // InstallFromArchive verifies and atomically extracts a .tar.zst or .zip runtime archive.
 func InstallFromArchive(cfg *config.Config, archivePath string) (*Installed, error) {
+	return installArchive(cfg, archivePath, "", nil)
+}
+
+func installArchive(cfg *config.Config, archivePath, seed string, selected *Remote) (*Installed, error) {
 	if err := cfg.EnsureDirs(); err != nil {
 		return nil, err
 	}
@@ -461,6 +428,13 @@ func InstallFromArchive(cfg *config.Config, archivePath string) (*Installed, err
 	}
 
 	kind := m.EffectiveKind()
+	if seed != "" && (m.Commit != seed || kind != DefaultKind || m.Platform != HostRuntimePlatform()) {
+		return nil, errors.New("unexpected offline runtime identity")
+	}
+	if selected != nil && (m.Commit != selected.Commit || kind != DefaultKind ||
+		m.Platform != HostRuntimePlatform() || m.SourcePackage != selected.SourceName) {
+		return nil, fmt.Errorf("runtime manifest does not match selected release %q", selected.Tag)
+	}
 	if !isSafeRuntimeSegment(kind) {
 		return nil, fmt.Errorf("invalid runtime kind %q in manifest.json", kind)
 	}
@@ -503,6 +477,14 @@ func InstallFromArchive(cfg *config.Config, archivePath string) (*Installed, err
 	if err := RecoverReplacementsLocked(cfg.RuntimesDir()); err != nil && !errors.Is(err, ErrAmbiguousReplacement) {
 		return nil, err
 	}
+	if seed != "" {
+		// Recheck under the directory lock. A simultaneous CLI installation
+		// wins, even if it has not yet published its active selection.
+		empty, err := unconfigured(cfg, filepath.Base(tmpDir))
+		if err != nil || !empty {
+			return nil, err
+		}
+	}
 	if !m.HasCapability(wire2Capability) && kind == DefaultKind {
 		if err := protectWire2Replacement(cfg, finalDir, m.Commit); err != nil {
 			return nil, err
@@ -510,6 +492,15 @@ func InstallFromArchive(cfg *config.Config, archivePath string) (*Installed, err
 	}
 	if err := replaceRuntimeDirectory(bundleDir, finalDir, m.Commit, kind); err != nil {
 		return nil, err
+	}
+	if seed != "" {
+		cfg.ActiveRuntime = m.Commit
+		if err := config.Save("", cfg); err != nil {
+			return nil, err
+		}
+		if err := syncDefaultKindStateLocked(cfg, m.Commit); err != nil {
+			return nil, err
+		}
 	}
 	if proof, ok := verifiedWire2Trees.Load(filepath.Join(bundleDir, "compat", "wire2")); ok {
 		verifiedWire2Trees.Store(filepath.Join(finalDir, "compat", "wire2"), proof)

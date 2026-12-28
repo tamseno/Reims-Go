@@ -287,6 +287,36 @@ func newDisplayCtlApp(t *testing.T, vm displayCtlFixture, useDriver bool) (*App,
 	}
 }
 
+func TestHighRefreshVMDetailSettingsAndPendingChanges(t *testing.T) {
+	const initial = "2880x1800"
+	a, fixture := newDisplayCtlApp(t, displayCtlFixture{State: "running", Resolution: initial, Graphics: "reims-vgpu"}, true)
+	manifest := filepath.Join(a.cfg.RuntimesDir(), a.cfg.ActiveRuntime, "manifest.json")
+	if err := os.WriteFile(manifest, []byte(`{"schema_version":2,"commit":"test-rt","kind":"reims-vgpu","runtime_api":"1.0.0","capabilities":["windows-dcomp-high-refresh"]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	detail, err := a.GetVMDetail(displayFixtureVM)
+	if err != nil || detail.HighRefresh || detail.HighRefreshSupported != host.Platform().WindowsRuntime {
+		t.Fatalf("initial high refresh = %t, supported = %t, err = %v", detail.HighRefresh, detail.HighRefreshSupported, err)
+	}
+	for _, on := range []bool{true, false} {
+		opts := reims.SetOpts{Name: displayFixtureVM, HighRefresh: &on}
+		if err := a.ApplyVMSettings(opts); err != nil {
+			t.Fatal(err)
+		}
+		detail, err := a.GetVMDetail(displayFixtureVM)
+		if err != nil || detail.HighRefresh != on || detail.Resolution != initial || len(fixture().Commands) != 0 {
+			t.Fatalf("saved high refresh = %t, resolution = %s, err = %v", detail.HighRefresh, detail.Resolution, err)
+		}
+		var want []PendingChange
+		if on {
+			want = []PendingChange{{Field: "high_refresh", From: "false", To: "true"}}
+		}
+		if got := a.vm.pendingChanges[vmKey(displayFixtureVM)]; !slices.Equal(got, want) {
+			t.Fatalf("pending = %+v, want %+v", got, want)
+		}
+	}
+}
+
 func TestApplyAutoResolutionWhileRunning(t *testing.T) {
 	for _, state := range []string{"running", "paused"} {
 		t.Run(state, func(t *testing.T) {

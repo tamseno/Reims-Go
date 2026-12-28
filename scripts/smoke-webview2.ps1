@@ -172,7 +172,21 @@ try {
     Wait-CustomSelection -Field $field -ExpectedValue $dataRoot -HadSelectedRadio $hadSelectedRadio
     Invoke-Button -Name $labels.setupContinue
 
-    Wait-Element -Name $labels.setupRuntimeTitle | Out-Null
+    if ($env:REIMS_SMOKE_COMPANION) {
+        $core = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $PSScriptRoot '../locales/en-US/core.json') | ConvertFrom-Json
+        Wait-Element -Name $core.overviewTitle -Seconds 45 | Out-Null
+        $config = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $dataRoot 'reims-go.json') | ConvertFrom-Json
+        if ($config.active_runtime -cne $env:REIMS_SMOKE_COMPANION -or $config.auto_pin_pcores -or $config.qemu_aslr -or
+            $config.runtime_channel -ne 'alpha' -or $config.app_update_channel -ne 'alpha') {
+            throw 'Unexpected first-run runtime, scheduling policy or update channel'
+        }
+        $installed = Join-Path $dataRoot "runtimes\$env:REIMS_SMOKE_COMPANION"
+        foreach ($name in @('bin\reims-ctl.exe','bin\reims-util.exe','qemu\bin\qemu-system-x86_64.exe','qemu\bin\qemu-img.exe')) {
+            if (!(Test-Path -LiteralPath (Join-Path $installed $name))) { throw "Missing $name" }
+        }
+    } else {
+        Wait-Element -Name $labels.setupRuntimeTitle | Out-Null
+    }
     foreach ($file in @($location, (Join-Path $dataRoot 'reims-go.json'))) {
         $saved = Get-Content -Raw -Encoding UTF8 -LiteralPath $file | ConvertFrom-Json
         if ($saved.data_root -cne $dataRoot) { throw "Unexpected data folder in $file" }
@@ -181,8 +195,9 @@ try {
 } finally {
     try {
         if (!$app.HasExited) {
-            & taskkill.exe /PID $app.Id /T /F | Out-Null
-            if (!$app.WaitForExit(10000)) { throw "Could not stop Reims-Go smoke process $($app.Id)" }
+            $app.Refresh()
+            [void]$app.CloseMainWindow()
+            if (!$app.WaitForExit(15000)) { throw "Could not close Reims-Go smoke process $($app.Id)" }
         }
         $log = $stdout.GetAwaiter().GetResult() + $stderr.GetAwaiter().GetResult()
         [IO.File]::WriteAllText((Join-Path $scratch 'app.log'), $log)
@@ -191,4 +206,4 @@ try {
         $app.Dispose()
     }
 }
-Write-Host 'PASS WebView2 first launch, custom folder persisted, runtime setup rendered'
+Write-Host 'PASS WebView2 first launch, custom folder persisted, runtime state verified'

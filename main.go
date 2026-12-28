@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"time"
 
 	"github.com/Nwflower/reims-go/internal/app"
@@ -37,6 +38,13 @@ var noticeText string
 
 // Dispatch private workers before single-instance handling so CLI-launched VMs can outlive their client.
 func main() {
+	if runtime.GOOS == "windows" {
+		// Only this process and its children. A developer shell may also be
+		// used to run a completely different reims-ctl installation.
+		for _, key := range []string{"REIMS_CTL_CONFIG_DIR", "REIMS_CTL_DATA_DIR", "REIMS_CTL_UTIL"} {
+			_ = os.Unsetenv(key)
+		}
+	}
 	args := os.Args[1:]
 	if len(args) == 1 && args[0] == vmstart.BridgeWorkerArg {
 		if err := vmstart.RunBridgeWorker(os.Stdin, os.Stdout); err != nil {
@@ -120,9 +128,12 @@ func main() {
 	}
 	if firstRun {
 		instanceLock = nil
+		// The isolated smoke-test window must exit on WM_CLOSE, even when
+		// the freshly created profile normally minimizes to the tray.
+		hooks.OnBeforeClose = func(context.Context) bool { return false }
 	}
 	err := wails.Run(&options.App{
-		Title:              "Reims-Go",
+		Title:              "Reims-Go · Tamseno",
 		StartHidden:        launch.Background,
 		SingleInstanceLock: instanceLock,
 		Width:              1280,

@@ -137,6 +137,7 @@ func (d *ReimsMacOSDriver) resumeLocked(ctx context.Context, c *reims.Client, ac
 			vmstart.UsesFixedGuestMode(cur.Directory, rep.Displays, cur.Borderless, cur.Resolution) {
 			c.Env = append(c.Env, "REIMS_VGPU_WINDOW_FIXED_MODE=1")
 		}
+		c.PrepareHighRefresh(cur)
 		nativeAspectLock = prepareWindowAspectLock(c, cur)
 		if d.opts.ManagedByDesktop && active.Manifest.HasCapability("client-window-close") {
 			c.Env = append(c.Env, vmstart.CloseRequestEnv(cur.Name)...)

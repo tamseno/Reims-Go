@@ -3,7 +3,6 @@ package reims
 import (
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/Nwflower/reims-go/internal/config"
@@ -38,35 +37,23 @@ func ReadVMToml(vmDir string) (VMTomlDoc, error) {
 	return ParseVMToml(raw)
 }
 
-// lookupCaseInsensitive looks up name in m deterministically:
-// exact key match wins when no conflicting case-variants exist; otherwise a
-// unique case-insensitive match is returned. If multiple distinct case-variants
-// exist for name, lookup returns (nil, false) to avoid nondeterministic selection.
+// lookupCaseInsensitive rejects ambiguous case variants, even for an exact match.
 func lookupCaseInsensitive(m map[string]any, name string) (any, bool) {
-	if len(m) == 0 {
-		return nil, false
-	}
-	var matches []string
-	for k := range m {
+	var value any
+	found := false
+	for k, v := range m {
 		if strings.EqualFold(k, name) {
-			matches = append(matches, k)
+			if found {
+				return nil, false
+			}
+			value, found = v, true
 		}
 	}
-	if len(matches) == 0 {
-		return nil, false
-	}
-	if len(matches) > 1 {
-		sort.Strings(matches)
-		return nil, false
-	}
-	return m[matches[0]], true
+	return value, found
 }
 
 func (d VMTomlDoc) section(name string) map[string]any {
-	v, ok := lookupCaseInsensitive(d.root, name)
-	if !ok {
-		return nil
-	}
+	v, _ := lookupCaseInsensitive(d.root, name)
 	tbl, _ := v.(map[string]any)
 	return tbl
 }
@@ -74,10 +61,7 @@ func (d VMTomlDoc) section(name string) map[string]any {
 // NetworkEnabled returns [network].enabled (case-insensitive section & key
 // matching) if present, unambiguous, and boolean.
 func (d VMTomlDoc) NetworkEnabled() (bool, bool) {
-	v, ok := lookupCaseInsensitive(d.section("network"), "enabled")
-	if !ok {
-		return false, false
-	}
+	v, _ := lookupCaseInsensitive(d.section("network"), "enabled")
 	b, ok := v.(bool)
 	return b, ok
 }
@@ -85,31 +69,21 @@ func (d VMTomlDoc) NetworkEnabled() (bool, bool) {
 // NetworkMAC returns [network].mac (case-insensitive section & key matching)
 // if present, unambiguous, and a string.
 func (d VMTomlDoc) NetworkMAC() (string, bool) {
-	v, ok := lookupCaseInsensitive(d.section("network"), "mac")
-	if !ok {
-		return "", false
-	}
+	v, _ := lookupCaseInsensitive(d.section("network"), "mac")
 	s, ok := v.(string)
 	return s, ok
 }
 
 // DisplayResolution returns [display].resolution if present and a string.
 func (d VMTomlDoc) DisplayResolution() (string, bool) {
-	v, ok := lookupCaseInsensitive(d.section("display"), "resolution")
-	if !ok {
-		return "", false
-	}
+	v, _ := lookupCaseInsensitive(d.section("display"), "resolution")
 	s, ok := v.(string)
 	return s, ok
 }
 
 // ExtraEnv returns [extra_env][key] if present and a string.
 func (d VMTomlDoc) ExtraEnv(key string) (string, bool) {
-	env := d.section("extra_env")
-	if env == nil {
-		return "", false
-	}
-	v, ok := env[key].(string)
+	v, ok := d.section("extra_env")[key].(string)
 	return v, ok
 }
 

@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Nwflower/reims-go/pkg/atomicfile"
 	"github.com/Nwflower/reims-go/internal/host"
 	"github.com/Nwflower/reims-go/internal/i18n"
+	"github.com/Nwflower/reims-go/pkg/atomicfile"
 )
 
 const affinityConfigFile = ".reims-go-affinity.json"
@@ -35,13 +35,10 @@ type VMAffinityConfig struct {
 	DisableEcoQoS *bool        `json:"disable_eco_qos,omitempty"`
 }
 
-// ShouldDisableEcoQoS reports whether Windows EcoQoS power throttling should
-// be turned off for the VM's QEMU process. Defaults to true.
+// ShouldDisableEcoQoS permits the client to opt this process out of Windows
+// throttling only when the VM explicitly requests it.
 func (c VMAffinityConfig) ShouldDisableEcoQoS() bool {
-	if c.DisableEcoQoS == nil {
-		return true
-	}
-	return *c.DisableEcoQoS
+	return c.DisableEcoQoS != nil && *c.DisableEcoQoS
 }
 
 // NormalizeAffinityMode maps empty or unknown mode values to AffinityAuto.
@@ -62,7 +59,7 @@ func NormalizeAffinityMode(m AffinityMode) AffinityMode {
 
 // DefaultVMAffinityConfig returns the default per-VM affinity preference.
 func DefaultVMAffinityConfig() VMAffinityConfig {
-	eco := true
+	eco := false
 	return VMAffinityConfig{
 		Mode:          AffinityAuto,
 		DisableEcoQoS: &eco,
@@ -91,8 +88,7 @@ func ReadVMAffinity(vmDir string) VMAffinityConfig {
 		cfg.CPUs = nil
 	}
 	if cfg.DisableEcoQoS == nil {
-		eco := true
-		cfg.DisableEcoQoS = &eco
+		cfg.DisableEcoQoS = def.DisableEcoQoS
 	}
 	return cfg
 }
@@ -113,8 +109,8 @@ func SaveVMAffinity(vmDir string, cfg VMAffinityConfig, maxCPUs int) (VMAffinity
 	}
 	cfg.Mode = NormalizeAffinityMode(cfg.Mode)
 	if cfg.DisableEcoQoS == nil {
-		eco := true
-		cfg.DisableEcoQoS = &eco
+		// An affinity-only edit must not change an existing EcoQoS choice.
+		cfg.DisableEcoQoS = ReadVMAffinity(vmDir).DisableEcoQoS
 	}
 	if cfg.Mode == AffinityCustom {
 		limit := maxCPUs

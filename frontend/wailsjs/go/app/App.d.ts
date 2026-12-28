@@ -10,8 +10,8 @@ import {driver} from '../models';
 import {plugin} from '../models';
 import {netproxy} from '../models';
 import {guesttools} from '../models';
-import {distro} from '../models';
 import {runtime} from '../models';
+import {distro} from '../models';
 import {installer} from '../models';
 import {http} from '../models';
 import {dataroot} from '../models';
@@ -259,6 +259,8 @@ export function QuitApp():Promise<void>;
 export function ReadVMLogs(arg1:string,arg2:string,arg3:boolean):Promise<string>;
 
 export function RefreshHost():Promise<void>;
+
+export function RefreshRemoteRuntimes():Promise<Array<runtime.Remote>>;
 
 export function RemovePlugin(arg1:string,arg2:boolean):Promise<void>;
 

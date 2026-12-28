@@ -1,6 +1,5 @@
 import type { AppUpdateInfo, Task } from '../types'
 import type { UpdateMode } from './hostCapabilities'
-import { REPO_URL } from './titleMenu'
 
 export type UpdatePhase = 'none' | 'manual' | 'available' | 'downloading' | 'ready' | 'failed'
 
@@ -8,7 +7,9 @@ export type UpdatePhase = 'none' | 'manual' | 'available' | 'downloading' | 'rea
 export function visibleRelease(mode: UpdateMode, info: AppUpdateInfo | null): AppUpdateInfo | null {
   if (!info || mode === 'unavailable') return null
   if (mode === 'automatic') return info
-  const releases = REPO_URL + '/releases'
+  // Manual macOS releases remain with their original publisher even when
+  // the Windows project's menus point elsewhere.
+  const releases = 'https://github.com/Nwflower/Reims-Go/releases'
   const tag = info.page_url?.startsWith(releases + '/tag/') ? info.page_url.slice(releases.length + 5) : ''
   const page = /^[a-zA-Z0-9][a-zA-Z0-9.-]*$/.test(tag) ? releases + '/tag/' + tag : releases
   const name = info.asset_name ?? ''

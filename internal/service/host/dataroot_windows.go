@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Nwflower/reims-go/internal/config"
 	"github.com/Nwflower/reims-go/internal/host"
 )
 
@@ -14,7 +15,7 @@ func suggestedDataRoot(d host.Drive, _ []host.Drive) string {
 	if d.Root == "" {
 		return ""
 	}
-	return filepath.Join(d.Root, "Data", "reims-go")
+	return filepath.Join(d.Root, "Data", config.WindowsEditionDir)
 }
 
 func dataRootExternal(dir string) bool {

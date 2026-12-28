@@ -253,6 +253,8 @@ func (d *ReimsMacOSDriver) Show(ctx context.Context, name string) (driver.VMInfo
 	display := vmstart.ReadVMDisplay(det.Directory)
 	det.AutoResolution = vmstart.SupportsAutoResolution(det.Graphics) && display.AutoResolution
 	det.LockAspectRatio = vmstart.SupportsAspectLock(det.Graphics) && display.LockAspectRatio
+	det.HighRefresh = display.HighRefresh
+	det.HighRefreshSupported = c.HighRefreshSupported
 	marker := startprep.ReadRecoveryMarker(det.Directory)
 	det.RecoveryMode = marker == "on" || marker == "want"
 	rawBytes, err := json.Marshal(det)
@@ -347,7 +349,7 @@ func (d *ReimsMacOSDriver) Create(ctx context.Context, req driver.CreateRequest,
 	if applyAutoResolution {
 		opts.Resolution, _ = host.RecommendAutoResolution(host.PrimaryDisplayOf(host.ConnectedDisplays()), opts.Borderless != nil && *opts.Borderless, c.DisplayFixedMode)
 	}
-	startAfterCreate := opts.Start && (applyAutoResolution || host.IsWindowsWholeDiskPath(opts.Disk))
+	startAfterCreate := opts.Start && (applyAutoResolution || host.IsWindowsWholeDiskPath(opts.Disk) || opts.DiskController != "")
 	if startAfterCreate {
 		opts.Start = false
 	}
@@ -358,7 +360,8 @@ func (d *ReimsMacOSDriver) Create(ctx context.Context, req driver.CreateRequest,
 		return err
 	}
 	vmDir := opts.Dir
-	if det, err := c.Show(ctx, opts.Name); err == nil && det.Directory != "" {
+	det, showErr := c.Show(ctx, opts.Name)
+	if showErr == nil && det.Directory != "" {
 		vmDir = det.Directory
 	}
 	if vmDir == "" {
@@ -367,6 +370,13 @@ func (d *ReimsMacOSDriver) Create(ctx context.Context, req driver.CreateRequest,
 	}
 	if err := driver.WriteOwnerDriver(vmDir, d.ID()); err != nil {
 		return err
+	}
+	if opts.DiskController != "" {
+		if postSet, ok := reims.PostCreateSetOpts(opts, det.DiskController, false); ok {
+			if err := c.Set(ctx, postSet, stdout, stderr); err != nil {
+				return fmt.Errorf("apply disk controller before first start: %w", err)
+			}
+		}
 	}
 	if applyAutoResolution {
 		if _, err := vmstart.SaveVMAutoResolution(vmDir, true); err != nil {
@@ -465,6 +475,7 @@ type SettingsState struct {
 	CPUs, Displays                                                              int
 	Memory, Resolution, GPU, DiskController, DiskCache, AudioBackend, GuestLang string
 	AutoResolution, LockAspectRatio, Borderless, NestedVirt, Audio              bool
+	HighRefresh                                                                 bool
 }
 
 type SettingsOutcome struct {
@@ -495,7 +506,11 @@ func ApplyVMOptions(ctx context.Context, c *reims.Client, cur reims.VMDetail, op
 	prevDisplay := vmstart.ReadVMDisplay(cur.Directory)
 	cur.AutoResolution = prevDisplay.AutoResolution
 	cur.LockAspectRatio = prevDisplay.LockAspectRatio
+	cur.HighRefresh = prevDisplay.HighRefresh
 	nextDisplay := prevDisplay
+	if opts.HighRefresh != nil {
+		nextDisplay.HighRefresh = *opts.HighRefresh
+	}
 	nextDisplay.AutoResolution = autoResolutionAfterSet(cur, opts)
 	if !vmstart.SupportsAspectLock(cmp.Or(opts.Graphics, cur.Graphics)) {
 		nextDisplay.LockAspectRatio = false
@@ -530,7 +545,7 @@ func ApplyVMOptions(ctx context.Context, c *reims.Client, cur reims.VMDetail, op
 	ctlCommitted := false
 	if nextDisplay != prevDisplay {
 		var saveErr error
-		if nextDisplay.AutoResolution == prevDisplay.AutoResolution {
+		if nextDisplay.AutoResolution == prevDisplay.AutoResolution && nextDisplay.HighRefresh == prevDisplay.HighRefresh {
 			_, saveErr = vmstart.SaveVMLockAspectRatio(cur.Directory, nextDisplay.LockAspectRatio)
 		} else {
 			_, saveErr = vmstart.SaveVMDisplay(cur.Directory, nextDisplay)
@@ -596,11 +611,13 @@ func settingsOutcome(cur reims.VMDetail, applied reims.SetOpts, display vmstart.
 		AudioBackend: cmp.Or(cur.AudioBackend, "auto"), GuestLang: cmp.Or(cur.GuestLang, "en-US:0"),
 		AutoResolution:  vmstart.SupportsAutoResolution(cur.Graphics) && cur.AutoResolution,
 		LockAspectRatio: vmstart.SupportsAspectLock(cur.Graphics) && cur.LockAspectRatio,
+		HighRefresh:     cur.HighRefresh,
 		Borderless:      cur.Borderless, NestedVirt: cur.NestedVirt, Audio: cur.Audio,
 	}
 	after := before
 	after.AutoResolution = display.AutoResolution
 	after.LockAspectRatio = display.LockAspectRatio
+	after.HighRefresh = display.HighRefresh
 	after.Memory = cmp.Or(applied.Memory, before.Memory)
 	after.GPU = cmp.Or(applied.GPU, before.GPU)
 	if dc := strings.ToLower(strings.TrimSpace(applied.DiskController)); dc != "" {

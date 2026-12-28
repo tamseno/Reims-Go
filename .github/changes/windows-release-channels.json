@@ -1,0 +1,7 @@
+{
+  "group": "improvements",
+  "order": 10,
+  "authors": ["tamseno"],
+  "zh": "Windows x64 版从 tamseno/Reims-Go 分别获取桌面应用和运行时更新。新安装默认接收 Alpha 版，已有配置保留原频道。在线安装支持刷新和选择运行时版本，下载前核对发布来源，安装前校验文件和版本。",
+  "en": "Windows x64 now checks tamseno/Reims-Go for separate desktop and runtime updates. Fresh installations start on Alpha and existing profiles keep their channels. Refresh the runtime list or choose a version to install. Downloads are checked against the selected release and verified before installation."
+}

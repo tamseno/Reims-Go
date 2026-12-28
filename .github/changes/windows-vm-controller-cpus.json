@@ -1,0 +1,7 @@
+{
+  "group": "fixes",
+  "order": 32,
+  "authors": ["tamseno"],
+  "zh": "修复新版运行时显示 CPU 拓扑时，虚拟机详情把处理器数量显示为 0 的问题。新建和克隆 macOS 虚拟机时会核对实际磁盘控制器，确保选择 SATA 后不会使用运行时默认的 NVMe。",
+  "en": "VM details now show the configured CPU count when the runtime includes topology information. Creating or cloning a macOS VM checks the actual disk controller so a SATA choice is honored on runtimes that default to NVMe."
+}

@@ -189,22 +189,23 @@ func (d *ReimsMacOSDriver) CloneCoW(ctx context.Context, sourceName, cloneName s
 		return err
 	}
 	cloneRegistered = true
-	if postSet, ok := reims.PostCreateSetOptsWithCapture(createOpts, c.AllowsSetCapture()); ok {
-		if err := c.Set(ctx, postSet, stdout, stderr); err != nil {
-			_, _ = fmt.Fprintf(stdout, "Warning: could not apply clone settings: %v\n", err)
-		}
-	}
 	cloned, err := c.Show(ctx, cloneName)
 	if err != nil {
 		return err
+	}
+	if postSet, ok := reims.PostCreateSetOpts(createOpts, cloned.DiskController, c.AllowsSetCapture()); ok {
+		if err := c.Set(ctx, postSet, stdout, stderr); err != nil {
+			_, _ = fmt.Fprintf(stdout, "Warning: could not apply clone settings: %v\n", err)
+		}
 	}
 	if err := driver.WriteOwnerDriver(cloned.Directory, d.ID()); err != nil {
 		return err
 	}
 	display := vmstart.ReadVMDisplay(src.Directory)
-	if display.AutoResolution || display.LockAspectRatio {
+	if display.AutoResolution || display.LockAspectRatio || display.HighRefresh {
 		if _, err := vmstart.SaveVMDisplay(cloned.Directory, vmstart.VMDisplayConfig{
 			AutoResolution: display.AutoResolution, LockAspectRatio: display.LockAspectRatio,
+			HighRefresh: display.HighRefresh,
 		}); err != nil {
 			return err
 		}

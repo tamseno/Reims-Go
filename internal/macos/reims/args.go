@@ -263,22 +263,19 @@ func EffectiveCreateCapture(o CreateOpts) bool {
 	return false
 }
 
-// PostCreateSetOptsWithCapture returns follow-up `reims-ctl set` options for defaults that
-// `reims-ctl create` does not accept directly (upstream 3731afd defaults to
-// SATA/AHCI and capture=true).
-func PostCreateSetOptsWithCapture(o CreateOpts, captureSupported bool) (SetOpts, bool) {
+// PostCreateSetOpts compares the requested controller with the newly created
+// VM. Legacy runtimes default to SATA, newer ones to NVMe. For a preview or
+// failed inspection, pass an empty controller to make the selection explicit.
+func PostCreateSetOpts(o CreateOpts, currentController string, captureSupported bool) (SetOpts, bool) {
 	so := SetOpts{Name: o.Name}
-	need := false
-	if dc := EffectiveCreateDiskController(o); dc != "ahci" {
+	if dc := EffectiveCreateDiskController(o); dc != currentController {
 		so.DiskController = dc
-		need = true
 	}
 	if captureSupported && !EffectiveCreateCapture(o) {
 		off := false
 		so.Capture = &off
-		need = true
 	}
-	return so, need
+	return so, so.DiskController != "" || so.Capture != nil
 }
 
 // PreviewCreateCommandWithCapture formats the exact CLI command shown on Step 5 of the wizard.
@@ -300,7 +297,7 @@ func PreviewCreateCommandWithCapture(o CreateOpts, captureSupported bool) (strin
 		return strings.Join(quoted, " ")
 	}
 	cmd := quoteArgs(args)
-	if so, ok := PostCreateSetOptsWithCapture(o, captureSupported); ok {
+	if so, ok := PostCreateSetOpts(o, "", captureSupported); ok {
 		if setArgs, err := BuildSetArgs(so); err == nil {
 			cmd += " && " + quoteArgs(setArgs)
 		}

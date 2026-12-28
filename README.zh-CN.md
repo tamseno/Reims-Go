@@ -1,3 +1,7 @@
+# Reims-Go · Tamseno
+
+Windows x64 社区发行版，桌面与运行时默认使用本仓库的 Alpha 渠道。[安装、性能配置与回退说明](./TAMSENO.md) · [上游项目](https://github.com/Nwflower/Reims-Go)
+
 <p align="center">
   <a href="./README.md">English</a> · <strong>简体中文</strong>
 </p>
@@ -18,14 +22,14 @@
 <p align="center">
   <img src="https://img.shields.io/badge/macOS-Tahoe%2026-3b8cff?style=flat-square&logo=apple&logoColor=white&labelColor=1f2433" alt="macOS Tahoe 26" />
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-3b8cff?style=flat-square&labelColor=1f2433" alt="Windows 10 | 11 x64" />
-  <a href="https://github.com/Nwflower/Reims-Go/releases/latest"><img src="https://img.shields.io/github/v/release/Nwflower/Reims-Go?style=flat-square&label=release&color=3b8cff&labelColor=1f2433" alt="最新版本" /></a>
+  <a href="https://github.com/tamseno/Reims-Go/releases"><img src="https://img.shields.io/github/v/release/tamseno/Reims-Go?include_prereleases&style=flat-square&label=release&color=3b8cff&labelColor=1f2433" alt="最新版本" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-3b8cff?style=flat-square&labelColor=1f2433" alt="许可证 Apache-2.0" /></a>
   <a href="https://discord.gg/Tj682rW5rS"><img src="https://img.shields.io/badge/Discord-加入-3b8cff?style=flat-square&logo=discord&logoColor=white&labelColor=1f2433" alt="Discord" /></a>
   <a href="https://qm.qq.com/q/TBmRJlVbSo"><img src="https://img.shields.io/badge/QQ%20群-1136042744-3b8cff?style=flat-square&logo=qq&logoColor=white&labelColor=1f2433" alt="QQ 交流群 1136042744" /></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Nwflower/Reims-Go/releases/latest"><strong>下载</strong></a> ·
+  <a href="https://github.com/tamseno/Reims-Go/releases"><strong>下载</strong></a> ·
   <a href="https://reims.dev/">官网</a> ·
   <a href="https://reims.dev/docs/quick-start">使用文档</a> ·
   <a href="#快速开始">快速开始</a> ·
@@ -48,7 +52,7 @@ Reims-Go 是社区为 [reims-vgpu](https://github.com/steelbrain/reims-vgpu) 开
 > 仍在早期迭代。目前主要在 NVIDIA RTX 显卡和 macOS Tahoe 26 上测试，其他组合欢迎到[社区](#社区)反馈。
 
 <p align="center">
-  <a href="https://github.com/Nwflower/Reims-Go/releases/latest"><img src="https://img.shields.io/badge/下载-Windows%20x64-3b8cff?style=for-the-badge&logo=github&logoColor=white&labelColor=1f2433" alt="从 GitHub Releases 下载" /></a>
+  <a href="https://github.com/tamseno/Reims-Go/releases"><img src="https://img.shields.io/badge/下载-Windows%20x64-3b8cff?style=for-the-badge&logo=github&logoColor=white&labelColor=1f2433" alt="从 GitHub Releases 下载" /></a>
 </p>
 
 ## 功能
@@ -92,9 +96,9 @@ macOS 的 Metal 图形经 Vulkan 交给 Windows 独显执行。
 
 运行环境需要 64 位 Windows 10 或 11（在 BIOS 中开启虚拟化）、支持 Vulkan 的独立显卡（推荐 NVIDIA RTX）、16 GB 以上内存以及 150 GB 以上非系统盘可用空间。
 
-从 [Releases](https://github.com/Nwflower/Reims-Go/releases/latest) 下载可执行文件并双击运行。
+从 [Releases](https://github.com/tamseno/Reims-Go/releases) 下载 `-windows-amd64-full.zip` 并完整解压，双击其中的 EXE。
 
-1. 首次启动按引导选择数据目录、检查电脑环境并安装运行时；若未开启系统虚拟化，可一键开启后重启 Windows。
+1. 首次启动请选择独立数据目录，保留同目录下的运行时包即可自动校验安装。请先确认宿主支持 WHPX。
 2. 点击侧边栏的新建按钮，安装来源选择「离线安装包」。
 3. 启动虚拟机，在恢复终端点击键盘图标自动开始安装，看到「设置助理」后点击「退出恢复模式」。
 4. 在虚拟机页 Guest Tools 一行点击「安装…」，再到 macOS 终端运行页面给出的命令。
@@ -117,7 +121,7 @@ reims-go vm start macos-tahoe | Out-Host      # 启动虚拟机
 <details>
 <summary>从源码构建</summary>
 
-需要 Go 1.27.5+、Node.js 22、pnpm 10 和 [Wails CLI](https://wails.io/docs/gettingstarted/installation) v2.17.1，在仓库根目录运行 `wails build`，产物在 `build\bin\reims-go.exe`。运行时由 [Reims vGPU fork](https://github.com/reims-go/reims-vgpu) 单独构建。
+需要 Go 1.27.5+、Node.js 22、pnpm 10 和 [Wails CLI](https://wails.io/docs/gettingstarted/installation) v2.17.1，在仓库根目录运行 `wails build`，产物在 `build\bin\reims-go.exe`。运行时由 [Reims vGPU fork](https://github.com/tamseno/reims-vgpu) 单独构建。
 
 Apple 芯片 Mac 的实验版使用独立的 Nivfold 运行器，不安装 Windows 的 QEMU 运行时。先在单独检出的 `nivfold` 仓库运行 `sh build.sh`。运行器构建需要带 Swift 6 的 Xcode，运行需要 macOS 13 或更高版本。下例假设两个仓库位于同一个父目录；只构建客户端时可省略 `--runtime`。
 

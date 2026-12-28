@@ -97,7 +97,7 @@ export const AffinityDialog: React.FC<Props> = ({
 
   const [mode, setMode] = useState<VMAffinityMode>('auto')
   const [selected, setSelected] = useState<number[]>(allIndices)
-  const [disableEcoQoS, setDisableEcoQoS] = useState(true)
+  const [disableEcoQoS, setDisableEcoQoS] = useState(false)
 
   useEffect(() => {
     let live = true

@@ -1,5 +1,15 @@
 # Third-Party Notices
 
+The Tamseno Windows edition is a modified distribution of
+[Nwflower/Reims-Go](https://github.com/Nwflower/Reims-Go). Tamseno changed
+the Windows update feeds, setup, data isolation, VM preferences and runtime
+compatibility. The upstream notices below are preserved for attribution.
+This edition ships the independent [Tamseno runtime](https://github.com/tamseno/reims-vgpu)
+and [metal2vulkan](https://github.com/tamseno/metal2vulkan). Its own NOTICE.md,
+licenses, MSYS2 package inventory, manifest and matching source releases
+describe the exact runtime components. Reims-Go's optional upstream runtime
+patches and graphics compatibility payloads are not implied by this build.
+
 `Reims-Go` itself (Go backend and desktop frontend) is licensed under the Apache
 License, Version 2.0 (see `LICENSE`). That license applies to Reims-Go's own code
 only and is separate from the portable runtime bundle it invokes as an external

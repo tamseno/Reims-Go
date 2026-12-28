@@ -19,15 +19,17 @@ import (
 	"github.com/Nwflower/reims-go/internal/host"
 	"github.com/Nwflower/reims-go/internal/i18n"
 	rt "github.com/Nwflower/reims-go/internal/runtime"
+	"github.com/Nwflower/reims-go/internal/vmstart"
 )
 
 // Client wraps reims-ctl invocations using an isolated portable runtime.
 type Client struct {
-	Binary           string
-	Env              []string
-	Locale           i18n.Locale
-	DisplayFixedMode bool
-	WindowAspectLock bool
+	Binary               string
+	Env                  []string
+	Locale               i18n.Locale
+	DisplayFixedMode     bool
+	WindowAspectLock     bool
+	HighRefreshSupported bool
 
 	imagesDir   string
 	tempDir     string
@@ -41,14 +43,30 @@ type Client struct {
 	listPhysicalDisks func() ([]host.RawDiskCandidate, error)
 }
 
+func supportsHighRefresh(platform host.Capabilities, manifest rt.Manifest) bool {
+	return platform.WindowsRuntime && manifest.EffectiveKind() == rt.DefaultKind &&
+		manifest.HasCapability("windows-dcomp-high-refresh")
+}
+
+// PrepareHighRefresh leaves manual settings intact if the VM cannot be inspected.
+func (c *Client) PrepareHighRefresh(vm VMDetail) {
+	if !c.HighRefreshSupported || vm.Graphics != "reims-vgpu" || !vmstart.ReadVMDisplay(vm.Directory).HighRefresh {
+		return
+	}
+	if doc, err := ReadVMToml(vm.Directory); err == nil {
+		c.Env = vmstart.HighRefreshEnv(c.Env, doc.section("extra_env"), vm.Borderless)
+	}
+}
+
 func NewClient(cfg *config.Config, installed rt.Installed) *Client {
 	c := &Client{
-		Binary:           installed.ReimsCtlPath(),
-		qemuPath:         installed.QemuPath(),
-		qemuImgPath:      installed.QemuImgPath(),
-		Env:              rt.BuildChildEnv(cfg, installed),
-		DisplayFixedMode: installed.Manifest.HasCapability("display-fixed-mode"),
-		WindowAspectLock: installed.Manifest.HasCapability(rt.WindowAspectLockCapability),
+		Binary:               installed.ReimsCtlPath(),
+		qemuPath:             installed.QemuPath(),
+		qemuImgPath:          installed.QemuImgPath(),
+		Env:                  rt.BuildChildEnv(cfg, installed),
+		DisplayFixedMode:     installed.Manifest.HasCapability("display-fixed-mode"),
+		WindowAspectLock:     installed.Manifest.HasCapability(rt.WindowAspectLockCapability),
+		HighRefreshSupported: supportsHighRefresh(host.Platform(), installed.Manifest),
 	}
 	if cfg != nil {
 		c.Locale = cfg.Locale
@@ -124,6 +142,8 @@ type VMDetail struct {
 	Resolution             string `json:"resolution"`
 	AutoResolution         bool   `json:"auto_resolution"`
 	LockAspectRatio        bool   `json:"lock_aspect_ratio"`
+	HighRefresh            bool   `json:"high_refresh,omitempty"`
+	HighRefreshSupported   bool   `json:"high_refresh_supported,omitempty"`
 	NativeWindowAspectLock bool   `json:"native_window_aspect_lock,omitempty"`
 	GPU                    string `json:"gpu"`
 	HasOpenCore            bool   `json:"has_opencore"`
@@ -217,6 +237,7 @@ type SetOpts struct {
 	Resolution      string   `json:"resolution,omitempty"`
 	AutoResolution  *bool    `json:"auto_resolution,omitempty"`
 	LockAspectRatio *bool    `json:"lock_aspect_ratio,omitempty"`
+	HighRefresh     *bool    `json:"high_refresh,omitempty"`
 	Borderless      *bool    `json:"borderless,omitempty"`
 	Capture         *bool    `json:"capture,omitempty"`
 	GPU             string   `json:"gpu,omitempty"`

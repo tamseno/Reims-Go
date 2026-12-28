@@ -3738,6 +3738,7 @@ export namespace reims {
 	    resolution?: string;
 	    auto_resolution?: boolean;
 	    lock_aspect_ratio?: boolean;
+	    high_refresh?: boolean;
 	    borderless?: boolean;
 	    capture?: boolean;
 	    gpu?: string;
@@ -3769,6 +3770,7 @@ export namespace reims {
 	        this.resolution = source["resolution"];
 	        this.auto_resolution = source["auto_resolution"];
 	        this.lock_aspect_ratio = source["lock_aspect_ratio"];
+	        this.high_refresh = source["high_refresh"];
 	        this.borderless = source["borderless"];
 	        this.capture = source["capture"];
 	        this.gpu = source["gpu"];
@@ -3902,6 +3904,8 @@ export namespace reims {
 	    resolution: string;
 	    auto_resolution: boolean;
 	    lock_aspect_ratio: boolean;
+	    high_refresh?: boolean;
+	    high_refresh_supported?: boolean;
 	    native_window_aspect_lock?: boolean;
 	    gpu: string;
 	    has_opencore: boolean;
@@ -3960,6 +3964,8 @@ export namespace reims {
 	        this.resolution = source["resolution"];
 	        this.auto_resolution = source["auto_resolution"];
 	        this.lock_aspect_ratio = source["lock_aspect_ratio"];
+	        this.high_refresh = source["high_refresh"];
+	        this.high_refresh_supported = source["high_refresh_supported"];
 	        this.native_window_aspect_lock = source["native_window_aspect_lock"];
 	        this.gpu = source["gpu"];
 	        this.has_opencore = source["has_opencore"];

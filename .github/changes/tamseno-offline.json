@@ -1,0 +1,7 @@
+{
+  "group": "new",
+  "order": 0,
+  "authors": ["tamseno"],
+  "zh": "Windows Tamseno 版使用独立的数据目录和桌面实例。完整版首次设置新目录时会校验并导入随附的运行时，保留已有安装的选择。",
+  "en": "The Windows Tamseno edition uses its own data folder and desktop instance. The full package verifies and installs the companion runtime during fresh setup, preserving existing installations."
+}

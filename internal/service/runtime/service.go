@@ -170,7 +170,7 @@ func (s *Service) FetchAndInstall(ctx context.Context, cfg *config.Config, commi
 		if opts.OnInstallStart != nil {
 			opts.OnInstallStart(*picked)
 		}
-		inst, err := rt.InstallFromArchive(cfg, path)
+		inst, err := src.InstallDownload(cfg, *picked, path)
 		if err != nil {
 			return FetchResult{}, err
 		}

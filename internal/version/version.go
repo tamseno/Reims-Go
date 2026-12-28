@@ -21,7 +21,7 @@ import (
 var Version = "v0.3.1"
 
 const (
-	DefaultReleasesRepo = "Nwflower/Reims-Go"
+	DefaultReleasesRepo = fetch.AppReleasesRepo
 	DefaultAPIBase      = "https://api.github.com"
 	DefaultWebBase      = "https://github.com"
 
@@ -248,6 +248,15 @@ func (s Source) CheckUpdate(ctx context.Context, current, channel string) (Updat
 		cand, ok := s.classifyRelease(&rels[i])
 		if !ok || !channelAccepts(ch, cand.channel) {
 			continue
+		}
+		// The fork can publish a runtime independently of the app. Skip an
+		// incomplete desktop release rather than hiding a usable earlier one.
+		if s.windowsFeed() {
+			var asset UpdateInfo
+			s.selectAsset(&asset, cand)
+			if asset.DownloadURL == "" || asset.AssetSHA256 == "" {
+				continue
+			}
 		}
 		if best == nil {
 			c := cand

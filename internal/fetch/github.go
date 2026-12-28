@@ -9,6 +9,9 @@ import (
 	"strings"
 )
 
+// WindowsReleasesRepo hosts both the Windows desktop and its separate runtime releases.
+const WindowsReleasesRepo = "tamseno/Reims-Go"
+
 // ErrGitHubRateLimited indicates that the GitHub API returned HTTP 403 or 429.
 var ErrGitHubRateLimited = errors.New("GitHub API rate limit reached")
 

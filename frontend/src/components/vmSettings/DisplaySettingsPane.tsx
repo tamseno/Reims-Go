@@ -1,5 +1,6 @@
 import React from 'react'
 import { I18nKey, t } from '../../i18n'
+import { hostCapabilities } from '../../lib/hostCapabilities'
 import {
   aspectLockHintKey,
   deriveSettingsResolutionState,
@@ -174,6 +175,22 @@ export const DisplaySettingsPane: React.FC<Props> = ({
       </SetGroup>
       <SetGroup title={tr('displayGroup')}>
         <TargetDisplayRow locale={locale} running={running} disabled={busy} state={display} />
+        {hostCapabilities(host).windows_runtime && (
+          <SetRow
+            {...rowProps('high_refresh')}
+            title={tr('highRefresh')}
+            desc={tr(detail.high_refresh_supported ? 'highRefreshHint' : 'highRefreshUnavailable')}
+            disabled={!vgpu || (!detail.high_refresh_supported && !base.high_refresh)}
+            reason={!vgpu ? tr('gpuSvgaReason') : undefined}
+            control={
+              <Switch
+                label={tr('highRefresh')}
+                checked={!!form.high_refresh}
+                onChange={(high_refresh) => set({ high_refresh })}
+              />
+            }
+          />
+        )}
         <SetRow
           {...rowProps('borderless')}
           title={tr('fullscreenLaunch')}

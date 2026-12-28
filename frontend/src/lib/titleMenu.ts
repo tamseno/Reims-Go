@@ -5,7 +5,7 @@ import type { Locale, VMAction } from '../types'
 import { vmFeatures, type VMFeatures } from './endpoints'
 import type { ThemeMode } from './useAppearance'
 
-export const REPO_URL = 'https://github.com/Nwflower/Reims-Go'
+export const REPO_URL = 'https://github.com/tamseno/Reims-Go'
 
 export function siteURL(locale: Locale, path = ''): string {
   const base = locale.toLowerCase().startsWith('zh') ? 'https://reims.dev' : 'https://reims.dev/en'

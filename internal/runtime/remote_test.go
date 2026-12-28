@@ -74,7 +74,11 @@ func (g *fakeGitHub) source() Source {
 func TestDefaultSourceRepository(t *testing.T) {
 	t.Setenv("REIMS_GO_RUNTIME_RELEASES_REPO", "")
 	t.Setenv("REIMS_GO_RELEASES_REPO", "example/app") // app updates only
-	if got := DefaultSource().Repo; got != "reims-go/reims-vgpu" {
+	want := "reims-go/reims-vgpu"
+	if HostRuntimePlatform() == "windows-x86_64" {
+		want = "tamseno/Reims-Go"
+	}
+	if got := DefaultSource().Repo; got != want {
 		t.Fatalf("default runtime repository = %q", got)
 	}
 	t.Setenv("REIMS_GO_RUNTIME_RELEASES_REPO", "example/runtime")
@@ -83,10 +87,10 @@ func TestDefaultSourceRepository(t *testing.T) {
 	}
 }
 
-func TestListRemoteFallsBackFromUnavailableDefaultRepository(t *testing.T) {
+func TestListRemoteFallsBackFromUnavailableUpstreamRepository(t *testing.T) {
 	g := newFakeGitHub(t)
 	src := g.source()
-	src.Repo = DefaultReleasesRepo // This repository returns 404 in the fixture.
+	src.Repo = upstreamRuntimeRepo // This repository returns 404 in the fixture.
 	stable, err := src.ListRemote(context.Background(), false)
 	if err != nil || len(stable) != 1 || stable[0].Commit != "0000old" {
 		t.Fatalf("fallback stable releases = %+v, err = %v", stable, err)
@@ -102,9 +106,9 @@ func TestListRemoteFallsBackFromUnavailableDefaultRepository(t *testing.T) {
 	}
 }
 
-func TestListRemoteFallsBackWhenDefaultReturnsEmptyList(t *testing.T) {
+func TestListRemoteFallsBackWhenUpstreamReturnsEmptyList(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/repos/"+DefaultReleasesRepo+"/releases", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/repos/"+upstreamRuntimeRepo+"/releases", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `[]`)
 	})
 	var srv *httptest.Server
@@ -118,7 +122,7 @@ func TestListRemoteFallsBackWhenDefaultReturnsEmptyList(t *testing.T) {
 	srv = httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
-	src := Source{APIBase: srv.URL, Repo: DefaultReleasesRepo, Client: srv.Client()}
+	src := Source{APIBase: srv.URL, Repo: upstreamRuntimeRepo, Client: srv.Client()}
 	stable, err := src.ListRemote(context.Background(), false)
 	if err != nil || len(stable) != 1 || stable[0].Commit != "0000old" {
 		t.Fatalf("empty primary should fall back to fallback repo: got %+v, err=%v", stable, err)
@@ -357,7 +361,7 @@ func TestListRemoteFallsBackToWebOnRateLimit(t *testing.T) {
 }
 
 func TestListRemoteWebReportsUnverifiedStableRelease(t *testing.T) {
-	for _, repo := range []string{"o/r", DefaultReleasesRepo, fallbackReleasesRepo} {
+	for _, repo := range []string{"o/r", upstreamRuntimeRepo, fallbackReleasesRepo} {
 		t.Run(repo, func(t *testing.T) {
 			mux := http.NewServeMux()
 			mux.HandleFunc("/repos/", func(w http.ResponseWriter, r *http.Request) {
@@ -382,7 +386,7 @@ func TestListRemoteWebReportsUnverifiedStableRelease(t *testing.T) {
 			defer srv.Close()
 			src := Source{APIBase: srv.URL, WebBase: srv.URL, Repo: repo, Client: srv.Client()}
 			if repo == fallbackReleasesRepo {
-				src.Repo = DefaultReleasesRepo
+				src.Repo = upstreamRuntimeRepo
 			}
 			list, err := src.ListRemote(t.Context(), false)
 			if len(list) != 0 || !errors.Is(err, errRateLimited) || !strings.Contains(err.Error(), "runtime-3731afd") || !strings.Contains(err.Error(), "502") {
