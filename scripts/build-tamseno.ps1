@@ -4,7 +4,8 @@
 param(
     [Parameter(Mandatory)][ValidatePattern('^v\d+\.\d+\.\d+-alpha\.\d+$')][string]$Tag,
     [Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{7,40}(-p[1-9]\d*)?$')][string]$Runtime,
-    [Parameter(Mandatory)][string]$RuntimeDir
+    [Parameter(Mandatory)][string]$RuntimeDir,
+    [ValidateRange(1, 6)][int]$Jobs = 6
 )
 $ErrorActionPreference = 'Stop'
 function Invoke-BuildStep([string]$Tool, [string[]]$Arguments) {
@@ -23,8 +24,9 @@ $name = "reims-go-$Tag-windows-amd64"
 $exe = "$name.exe"
 $zip = "$name-full.zip"
 $flags = @{
-    GOFLAGS = '-p=6'; GOMAXPROCS = '6'; CGO_ENABLED = '0'
-    CARGO_BUILD_JOBS = '6'; REIMS_BUILD_JOBS = '6'; REIMS_NINJA_JOBS = '6'; REIMS_RUSTC_THREADS = '4'
+    GOFLAGS = "-p=$Jobs"; GOMAXPROCS = "$Jobs"; CGO_ENABLED = '0'
+    CARGO_BUILD_JOBS = "$Jobs"; REIMS_BUILD_JOBS = "$Jobs"; REIMS_NINJA_JOBS = "$Jobs"
+    REIMS_RUSTC_THREADS = '4'; RAYON_NUM_THREADS = "$Jobs"
     RUSTFLAGS = '-Zthreads=4'; RUSTC_WRAPPER = 'sccache'
     GOCACHE = (Join-Path $root '.debug/cache/go-build')
     REIMS_GO_LOCATION_FILE = (Join-Path $dir 'check/location.json')
