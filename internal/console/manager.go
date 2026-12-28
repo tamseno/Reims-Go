@@ -62,6 +62,10 @@ type releaseAfterUseKey struct{}
 // ReleaseAfterUse lets an infrequent operation use the console's usual locks,
 // retry policy and any open connection, then release QEMU's single client slot.
 func ReleaseAfterUse(ctx context.Context) context.Context {
+	if ctx == nil {
+		// Preserve the manager's normal "console context is unavailable" error.
+		return nil
+	}
 	return context.WithValue(ctx, releaseAfterUseKey{}, true)
 }
 

@@ -98,6 +98,10 @@ func TestManagerIdleSessionExpires(t *testing.T) {
 func TestReleaseAfterUseYieldsBothNewAndReusedSessions(t *testing.T) {
 	m := NewManager()
 	defer m.Close()
+	var missing context.Context
+	if _, err := m.Screendump(ReleaseAfterUse(missing), t.TempDir(), "frame.ppm"); err == nil {
+		t.Fatal("expected a missing context to be rejected")
+	}
 	var sessions []*fakeQMPSession
 	m.dial = func(context.Context, string) (qmpSession, error) {
 		s := &fakeQMPSession{}

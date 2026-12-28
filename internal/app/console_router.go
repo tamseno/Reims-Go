@@ -67,7 +67,7 @@ func (a *App) consoleCapture(ctx context.Context, route consoleRoute, maxEdge in
 // (thumbnails and screenshot copy) using the internal QMP fallback when
 // builtin.computer-use is disabled.
 func (a *App) consoleCaptureInternal(ctx context.Context, route consoleRoute, maxEdge int) (path, format string, cleanup func(), err error) {
-	return a.consoleCaptureWithMode(ctx, route, maxEdge, true)
+	return a.consoleCaptureWithMode(console.ReleaseAfterUse(ctx), route, maxEdge, true)
 }
 
 func (a *App) consoleCaptureWithMode(ctx context.Context, route consoleRoute, maxEdge int, internal bool) (path, format string, cleanup func(), err error) {
@@ -118,11 +118,7 @@ func (a *App) consoleCaptureWithMode(ctx context.Context, route consoleRoute, ma
 		return path, format, cleanup, nil
 	default:
 		service := a.computerUseInternalService()
-		if internal {
-			// A desktop thumbnail or clipboard screenshot is a single frame.
-			// Leaving QMP idle here blocks reims-ctl until the idle timer fires.
-			ctx = console.ReleaseAfterUse(ctx)
-		} else {
+		if !internal {
 			var svcErr error
 			service, svcErr = a.computerUseService()
 			if svcErr != nil {
