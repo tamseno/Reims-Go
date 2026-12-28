@@ -118,7 +118,11 @@ func (a *App) consoleCaptureWithMode(ctx context.Context, route consoleRoute, ma
 		return path, format, cleanup, nil
 	default:
 		service := a.computerUseInternalService()
-		if !internal {
+		if internal {
+			// A desktop thumbnail or clipboard screenshot is a single frame.
+			// Leaving QMP idle here blocks reims-ctl until the idle timer fires.
+			ctx = console.ReleaseAfterUse(ctx)
+		} else {
 			var svcErr error
 			service, svcErr = a.computerUseService()
 			if svcErr != nil {
