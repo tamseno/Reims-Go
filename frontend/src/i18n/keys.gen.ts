@@ -1076,6 +1076,8 @@ export type I18nKey =
   | "pluginRiskInput"
   | "pluginRiskNative"
   | "pluginRiskNetwork"
+  | "pluginRiskRawArgs"
+  | "pluginRiskSandbox"
   | "pluginRiskUi"
   | "pluginRiskVm"
   | "pluginSafeModeShort"

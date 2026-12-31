@@ -19,7 +19,14 @@ func TestCompanionFreshAndExisting(t *testing.T) {
 	}
 	const rev = "123456abc"
 	bad := strings.Repeat("0", 64)
-	seed := func(hash string) error { return seedCompanion(t.Context(), cfg, dir, rev, hash) }
+	seed := func(hash string) error {
+		release, err := LockSelection(t.Context(), cfg.RuntimesDir())
+		if err != nil {
+			return err
+		}
+		defer release()
+		return seedCompanionLocked(t.Context(), cfg, dir, rev, hash)
+	}
 	if err := seed(bad); err != nil || cfg.ActiveRuntime != "" {
 		t.Fatal("standalone exe should allow online install", err)
 	}
@@ -53,6 +60,9 @@ func TestCompanionFreshAndExisting(t *testing.T) {
 	t.Setenv("REIMS_CTL_CONFIG_DIR", "inherited")
 	t.Setenv("REIMS_CTL_DATA_DIR", "inherited")
 	env := BuildChildEnv(cfg, *inst)
+	if !slices.Equal(env, BuildChildEnvReadOnly(cfg, *inst)) {
+		t.Fatal("runtime inspection and launch must resolve the same edition paths")
+	}
 	for key, value := range map[string]string{
 		"REIMS_CTL_CONFIG_DIR": filepath.Join(cfg.XDGConfigDir(), "reims-ctl"),
 		"REIMS_CTL_DATA_DIR":   filepath.Join(cfg.XDGDataDir(), "reims-ctl"),

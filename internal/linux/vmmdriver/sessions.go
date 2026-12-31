@@ -11,15 +11,18 @@ import (
 
 	"github.com/Nwflower/reims-go/internal/config"
 	"github.com/Nwflower/reims-go/internal/driver"
+	"github.com/Nwflower/reims-go/internal/host"
 	"github.com/Nwflower/reims-go/internal/linux/driverutil"
 	rt "github.com/Nwflower/reims-go/internal/runtime"
 )
 
 // Session tracks one supervised VMM and the guest port used by its endpoint.
 type Session struct {
-	client    *ControlClient
-	GuestPort int
-	closeLog  func()
+	client            *ControlClient
+	GuestPort         int
+	SessionGen        uint64
+	ProcessCreateTime int64
+	closeLog          func()
 }
 
 func (s *Session) Client() *ControlClient {
@@ -33,6 +36,7 @@ func (s *Session) Running() bool { return s.Client() != nil && !s.client.isDone(
 // Sessions owns the live processes and the corresponding last-exit records.
 type Sessions struct {
 	mu       sync.Mutex
+	gen      SessionGenCounter
 	active   map[string]*Session
 	lastExit map[string]ExitStatus
 }
@@ -107,6 +111,11 @@ func (s *Sessions) supervise(ctx context.Context, name string, port int, proc Pr
 		closeLog()
 		return err
 	}
+	// Populate engine capabilities via bounded hello handshake before publishing.
+	helloCtx, cancelHello := context.WithTimeout(ctx, time.Second)
+	_, _ = client.Hello(helloCtx)
+	cancelHello()
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !client.isDone() {
@@ -114,6 +123,12 @@ func (s *Sessions) supervise(ctx context.Context, name string, port int, proc Pr
 			s.active = make(map[string]*Session)
 		}
 		sess.client = client
+		sess.SessionGen = s.gen.Next()
+		if pid := client.PID(); pid > 0 {
+			if ct, ok := host.ProcessCreateTime(uint32(pid)); ok {
+				sess.ProcessCreateTime = ct
+			}
+		}
 		s.active[key] = sess
 		delete(s.lastExit, key)
 	}

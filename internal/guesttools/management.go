@@ -233,8 +233,8 @@ func (r *managementRelay) writePacket(target net.Conn, packet []byte) bool {
 }
 
 func (r *managementRelay) forward(conn net.Conn) {
+	var size [4]byte
 	for {
-		var size [4]byte
 		if _, err := io.ReadFull(conn, size[:]); err != nil {
 			return
 		}
@@ -242,14 +242,12 @@ func (r *managementRelay) forward(conn net.Conn) {
 		if n < 14 || n > 65536 {
 			return
 		}
-		frame := make([]byte, n)
-		if _, err := io.ReadFull(conn, frame); err != nil {
+		packet := make([]byte, 4+n)
+		copy(packet, size[:])
+		if _, err := io.ReadFull(conn, packet[4:]); err != nil {
 			return
 		}
-		stripManagementRoutes(frame)
-		packet := make([]byte, 4+len(frame))
-		copy(packet[:4], size[:])
-		copy(packet[4:], frame)
+		stripManagementRoutes(packet[4:])
 		r.mu.Lock()
 		target := r.inConn
 		if target == nil && !r.closed {
@@ -350,6 +348,9 @@ func (s *Server) EnsureManagementNetwork(cfg VMConfig) (VMConfig, error) {
 	key := vmRegistryKey(cfg.DriverID, cfg.VMName)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.retired || !s.allowedManagementLocked(key, cfg) {
+		return cfg, ErrIntegrationDisabled
+	}
 	if existing := s.management[key]; existing != nil {
 		if existing.matches(cfg) {
 			cfg.ManagementOutSock = existing.outSock
@@ -382,6 +383,14 @@ func (s *Server) EnsureManagementNetwork(cfg VMConfig) (VMConfig, error) {
 	cfg.ManagementOutPort = relay.outPort
 	cfg.ManagementInPort = relay.inPort
 	return cfg, nil
+}
+
+func (s *Server) allowedManagementLocked(key string, cfg VMConfig) bool {
+	// Standalone relay users can provision endpoints without a bridge.
+	if !s.managed && cfg.IntegrationEnabled == nil && cfg.Token == "" && s.policies[key] == (policyStamp{}) {
+		return true
+	}
+	return s.allowedLocked(key, cfg)
 }
 
 func (s *Server) StopManagementNetwork(vmName string) {

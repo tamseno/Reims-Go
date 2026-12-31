@@ -18,6 +18,7 @@ import (
 type DoctorSnapshot struct {
 	Host          host.Report     `json:"host"`
 	Config        *config.Config  `json:"config,omitempty"`
+	Runtimes      []rt.Installed  `json:"-"`
 	ActiveRuntime *rt.Installed   `json:"runtime,omitempty"`
 	DataRoot      dataroot.Status `json:"data_root"`
 }
@@ -53,11 +54,15 @@ func InspectDoctorStartup(cfg *config.Config, root dataroot.Status) DoctorSnapsh
 
 func withActiveRuntime(rep host.Report, cfg *config.Config, root dataroot.Status) DoctorSnapshot {
 	var active *rt.Installed
+	var list []rt.Installed
 	// Keep the selected runtime visible for read-only and migrated folders.
 	// Portable-runtime hosts depend on its readiness for their default driver.
 	var err error
 	if cfg != nil {
-		active, err = rt.ResolveActive(cfg)
+		var snap rt.Snapshot
+		snap, err = rt.LoadSnapshot(cfg)
+		list = snap.Installed
+		active = snap.Active
 	}
 	if rep.Capabilities.PortableRuntime || rep.Capabilities.WindowsRuntime {
 		switch {
@@ -73,6 +78,7 @@ func withActiveRuntime(rep host.Report, cfg *config.Config, root dataroot.Status
 		Host:          rep,
 		Config:        cfg,
 		ActiveRuntime: active,
+		Runtimes:      list,
 		DataRoot:      root,
 	}
 }

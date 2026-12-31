@@ -39,7 +39,8 @@ func (o Options) NewDriver() *Driver {
 type Driver struct {
 	opts Options
 	Sessions
-	vmLocks driverutil.VMLocks
+	vmLocks        driverutil.VMLocks
+	readConfigFile func(string) ([]byte, error)
 }
 
 var (
@@ -64,6 +65,8 @@ func (d *Driver) RuntimeAPIRange() string { return "^1.0.0" }
 func (d *Driver) Capabilities() []string {
 	return []string{
 		driver.CapHosted,
+		driver.CapNativeDisplay,
+		driver.CapGracefulShutdown,
 		driver.CapConsole,
 		driver.CapSSH,
 		driver.CapCloudInit,
@@ -89,7 +92,12 @@ func (d *Driver) List(ctx context.Context) ([]driver.VMInfo, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return d.Inventory(d.dataRoot())
+	// Inventory and Show both use buildVMInfo, including its live Sessions lookup.
+	vms, err := d.Inventory(d.dataRoot())
+	for i := range vms {
+		vms[i].ListIncludesSession = true
+	}
+	return vms, err
 }
 
 // Show returns detailed VMInfo for a single reims-vmm VM by name.
@@ -165,7 +173,8 @@ func (d *Driver) stopLocked(ctx context.Context, name string, force bool, _, _ i
 	if force {
 		return sess.client.ShutdownForce(ctx, d.opts.ForceShutdownTimeout)
 	}
-	return sess.client.ShutdownGraceful(ctx, d.opts.ACPIShutdownTimeout, d.opts.ForceShutdownTimeout)
+	_, err = sess.client.RequestGracefulShutdown(ctx, d.opts.ACPIShutdownTimeout)
+	return err
 }
 
 // Delete stops a running reims-vmm VM and removes its isolated directory under
@@ -224,6 +233,9 @@ func (d *Driver) buildVMInfo(cfg VMConfig, vmDir string) driver.VMInfo {
 	if running {
 		state = "running"
 		ready = true
+		if sess.SessionGen > 0 {
+			data["session_gen"] = sess.SessionGen
+		}
 		if pid := sess.client.PID(); pid > 0 {
 			data["vmm_pid"] = pid
 		}
@@ -272,7 +284,7 @@ func (d *Driver) buildVMInfo(cfg VMConfig, vmDir string) driver.VMInfo {
 		Directory:    vmDir,
 		Network:      cfg.Net.Enabled,
 		SSHPort:      sshPort,
-		Capabilities: d.Capabilities(),
+		Capabilities: d.instanceCapabilities(cfg),
 		DriverData:   data,
 		GuestOS: &driver.GuestOSInfo{
 			Family:  driver.GuestFamilyLinux,
@@ -295,7 +307,11 @@ func (d *Driver) findOwnedVM(name string) (VMConfig, string, error) {
 func (d *Driver) isOwnedDir(vmDir string) bool { return driverutil.Owned(vmDir, d.ID) }
 
 func (d *Driver) readConfig(vmDir, fallbackName string) (VMConfig, error) {
-	raw, err := os.ReadFile(filepath.Join(vmDir, configFilename))
+	read := d.readConfigFile
+	if read == nil {
+		read = os.ReadFile
+	}
+	raw, err := read(filepath.Join(vmDir, configFilename))
 	if err != nil {
 		return VMConfig{}, err
 	}

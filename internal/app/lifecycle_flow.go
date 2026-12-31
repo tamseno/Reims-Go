@@ -16,6 +16,7 @@ import (
 	"github.com/Nwflower/reims-go/internal/plugin/builtin"
 	hostsvc "github.com/Nwflower/reims-go/internal/service/host"
 	vmsvc "github.com/Nwflower/reims-go/internal/service/vm"
+	"github.com/Nwflower/reims-go/internal/service/vmuse"
 	"github.com/Nwflower/reims-go/internal/vmstart"
 )
 
@@ -61,6 +62,7 @@ func (a *App) resolveVMInfo(driverID, name string) (driver.VMInfo, error) {
 }
 
 func (a *App) resolveVMInfoContext(ctx context.Context, driverID, name string) (driver.VMInfo, error) {
+	defer vmuse.StartSpan(ctx, vmuse.HostResolveVM).End()
 	svc, err := a.requireLifecycleService()
 	if err != nil {
 		return driver.VMInfo{}, err
@@ -210,7 +212,7 @@ func (a *App) startResolvedVMLocked(ctx context.Context, svc interface {
 		TitleKey: "vmActivityStartRequested",
 		Params:   map[string]string{"name": ref.Name},
 	})
-	a.emitStateChanged()
+	a.emitStateChangedScope("vm")
 	startAt := time.Now()
 	if ref.DriverID == driver.BuiltinReimsMacOSDriverID {
 		rep := host.Inspect(a.currentDataRoot())
@@ -221,7 +223,15 @@ func (a *App) startResolvedVMLocked(ctx context.Context, svc interface {
 	if ref.DriverID == driver.BuiltinReimsMacOSDriverID {
 		a.beginAspectLockLaunch(key)
 	}
+	start := guestState(a, ref.Name)
+	a.mu.Lock()
+	start.inFlightStart++
+	a.mu.Unlock()
 	result, err := svc.Start(ctx, ref, w, w)
+	a.mu.Lock()
+	start.inFlightStart--
+	start.barrier = a.vm.scanner.Next()
+	a.mu.Unlock()
 	if ref.DriverID == driver.BuiltinReimsMacOSDriverID {
 		a.finishAspectLockLaunch(key, result, err)
 	}
@@ -240,7 +250,7 @@ func (a *App) startResolvedVMLocked(ctx context.Context, svc interface {
 			Actions:   []string{"export_diagnostics"},
 		})
 		a.emitVMLogForDriver(ref.DriverID, ref.Name, "Start error: "+err.Error())
-		a.emitStateChanged()
+		a.emitStateChangedScope("vm")
 		return err
 	}
 	if ref.DriverID == driver.BuiltinReimsMacOSDriverID {
@@ -256,7 +266,7 @@ func (a *App) startResolvedVMLocked(ctx context.Context, svc interface {
 	if a.hasActiveAgentSession(key) {
 		go a.refreshActiveAgentSessionAfterStart(key)
 	}
-	a.emitStateChanged()
+	a.emitStateChangedScope("vm")
 	return nil
 }
 
@@ -265,10 +275,11 @@ func (a *App) StopVM(driverID, name string, force bool) error {
 }
 
 func (a *App) stopVM(ctx context.Context, driverID, name string, force bool) error {
-	svc, err := a.requireLifecycleService()
+	svc, release, err := a.beginVMMutation()
 	if err != nil {
 		return err
 	}
+	defer release()
 	return a.stopVMWithService(ctx, svc, driverID, name, force)
 }
 
@@ -296,13 +307,16 @@ func (a *App) stopVMWithService(ctx context.Context, svc *vmlifecycle.Service, d
 			}
 			a.mu.Unlock()
 		}()
-		a.emitStateChanged()
+		a.emitStateChangedScope("vm")
 		w := vmstart.LineWriter(func(line string) { a.emitVMLogForDriver(ref.DriverID, ref.Name, line) })
-		if err := svc.Stop(operationCtx, ref, force, w, w); err != nil {
+		retire := guestExit(a, key)
+		err := svc.Stop(operationCtx, ref, force, w, w)
+		retire(err == nil)
+		if err != nil {
 			a.mu.Lock()
 			delete(a.vm.transitions, key)
 			a.mu.Unlock()
-			a.emitStateChanged()
+			a.emitStateChangedScope("vm")
 			return err
 		}
 		if ref.DriverID == driver.BuiltinReimsMacOSDriverID {
@@ -315,15 +329,16 @@ func (a *App) stopVMWithService(ctx context.Context, svc *vmlifecycle.Service, d
 		delete(a.vm.pendingChanges, key)
 		a.mu.Unlock()
 		a.wakePoll()
-		a.emitStateChanged()
+		a.emitStateChangedScope("vm")
 		return nil
 	})
 }
 func (a *App) EjectInstaller(driverID, name string) error {
-	svc, err := a.requireLifecycleService()
+	svc, release, err := a.beginVMMutation()
 	if err != nil {
 		return err
 	}
+	defer release()
 	vm, err := a.resolveVMInfo(driverID, name)
 	if err != nil {
 		return err
@@ -334,7 +349,7 @@ func (a *App) EjectInstaller(driverID, name string) error {
 	})
 	if err == nil {
 		a.wakePoll()
-		a.emitStateChanged()
+		a.emitStateChangedScope("vm")
 	}
 	return err
 }
@@ -365,7 +380,7 @@ func (a *App) RestartVM(driverID, name string) error {
 	ref := vm.Ref()
 	if ref.DriverID != driver.BuiltinReimsMacOSDriverID {
 		return a.withComputerUseVM(a.baseCtx(), vm.Directory, func(ctx context.Context) error {
-			if err := a.stopVM(ctx, ref.DriverID, ref.Name, false); err != nil {
+			if err := a.stopVMWithService(ctx, svc, ref.DriverID, ref.Name, false); err != nil {
 				return err
 			}
 			return a.startResolvedVMLocked(ctx, svc, vm)
@@ -380,10 +395,11 @@ func (a *App) DeleteVM(driverID, name string, keepFiles bool) error {
 }
 
 func (a *App) deleteVMContext(ctx context.Context, driverID, name string, keepFiles bool) error {
-	svc, err := a.requireLifecycleService()
+	svc, release, err := a.beginVMMutation()
 	if err != nil {
 		return err
 	}
+	defer release()
 	d, vm, err := svc.ResolveForDelete(ctx, driverID, name)
 	if err != nil {
 		return err
@@ -404,7 +420,7 @@ func (a *App) deleteVMContext(ctx context.Context, driverID, name string, keepFi
 			removed, delErr := a.deleteVMWithGuestTools(ref.Name, func() error {
 				return svc.DeleteResolved(opCtx, d, vm, keepFiles, w, w)
 			}, func() (bool, error) {
-				vms, lerr := a.listVMsInternal(opCtx)
+				vms, lerr := recheckVMs(a, opCtx)
 				if lerr != nil {
 					return false, lerr
 				}
@@ -418,7 +434,7 @@ func (a *App) deleteVMContext(ctx context.Context, driverID, name string, keepFi
 			if !removed {
 				return delErr
 			}
-			deleteErr = delErr
+			deleteErr = errors.Join(delErr, forgetGuestChoice(a, ref.Name, keepFiles))
 		} else if err := svc.DeleteResolved(opCtx, d, vm, keepFiles, w, w); err != nil {
 			return err
 		}
@@ -445,7 +461,7 @@ func (a *App) deleteVMContext(ctx context.Context, driverID, name string, keepFi
 			gt.UnregisterVM(key)
 		}
 		a.wakePoll()
-		a.emitStateChanged()
+		a.emitStateChangedScope("vm")
 		return deleteErr
 	})
 	if removedVM {

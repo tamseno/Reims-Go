@@ -62,3 +62,31 @@ func TestBuildHostFactsAndDoctorSnapshot(t *testing.T) {
 		t.Fatalf("expected probed AppleVirtualization status, got %+v", snap.Host.AppleVirtualization)
 	}
 }
+
+func TestReadTargetConfig(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "reims-go.json")
+	prev := config.Default()
+	prev.Locale, prev.QEMUASLR = i18n.EnUS, true
+	cfg, old, fresh, err := ReadTargetConfig(path, prev)
+	if err != nil || !fresh || old != "" || cfg.Locale != prev.Locale || !cfg.QEMUASLR {
+		t.Fatalf("new profile first read failed, fresh=%v err=%v", fresh, err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("inspection wrote a configuration")
+	}
+	cfg.DataRoot = filepath.Join(t.TempDir(), "original")
+	cfg.ActiveRuntime, cfg.QEMUASLR = "pinned", false
+	if err := config.Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	current, root, fresh, err := ReadTargetConfig(path, prev)
+	if err != nil || fresh || root != cfg.DataRoot || current.QEMUASLR || current.ActiveRuntime != "pinned" {
+		t.Fatalf("existing selection not preserved, fresh=%v err=%v", fresh, err)
+	}
+	if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, fresh, err := ReadTargetConfig(path, prev); fresh || err == nil {
+		t.Fatal("a broken existing profile must not be treated as a new installation")
+	}
+}

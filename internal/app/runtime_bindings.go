@@ -5,7 +5,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -17,10 +16,15 @@ import (
 	rt "github.com/Nwflower/reims-go/internal/runtime"
 	runtimesvc "github.com/Nwflower/reims-go/internal/service/runtime"
 	"github.com/Nwflower/reims-go/internal/version"
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 func (a *App) baseCtx() context.Context {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.baseCtxLocked()
+}
+
+func (a *App) baseCtxLocked() context.Context {
 	if a.ctx != nil {
 		return a.ctx
 	}
@@ -46,7 +50,7 @@ func (a *App) SetRuntimeChannel(channel string) error {
 	if err != nil {
 		return err
 	}
-	return a.setPreference(func(cfg *config.Config) { cfg.RuntimeChannel = normalized })
+	return runtimeChanged(a, a.setPreference(func(cfg *config.Config) { cfg.RuntimeChannel = normalized }))
 }
 
 // InstallRuntimeOnline downloads, verifies and installs a published runtime
@@ -87,7 +91,7 @@ func (a *App) InstallRuntimeOnline(commit string) (string, error) {
 			a.emitLog("runtime", "Runtime install error: "+err.Error())
 			a.tasks.mgr.finish(id, "", err)
 		}
-		a.emitStateChanged()
+		a.emitStateChangedScope("runtime")
 	}()
 	return id, nil
 }
@@ -217,9 +221,5 @@ func (a *App) OpenURL(raw string) error {
 	if err != nil {
 		return err
 	}
-	if a.ctx == nil {
-		return errors.New("window context not ready")
-	}
-	wailsRuntime.BrowserOpenURL(a.ctx, clean)
-	return nil
+	return a.ui.Current().BrowserOpenURL(clean)
 }

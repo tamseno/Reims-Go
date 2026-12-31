@@ -97,9 +97,9 @@ func (a *App) createVMFlow(opts reims.CreateOpts, connectedDisplays func() []hos
 	}
 	a.emitVMLog(opts.Name, "Creating VM "+opts.Name+"...")
 
-	// Share downloads and progress with the Installers page. reims-ctl reuses the cached image.
+	// Share verified media and progress with the Installers page.
 	if dlKind, dlVersion := createInstallerTarget(opts); dlKind != "" {
-		ic := installer.NewClient(&cfgCopy, *active)
+		ic := installer.NewClient(&cfgCopy)
 		ic.Downloader = a.activeDownloader
 		cached, _ := ic.ListCached()
 		if a.tasks.installers.hasActive(dlKind, dlVersion) || !hasCompleteCachedInstaller(cached, dlKind, dlVersion) {
@@ -120,6 +120,7 @@ func (a *App) createVMFlow(opts reims.CreateOpts, connectedDisplays func() []hos
 				return derr
 			}
 			if res != nil && res.Image != "" {
+				opts.Installer = res.Image
 				a.emitVMLog(opts.Name, "Installer ready: "+res.Image)
 			}
 		}
@@ -227,14 +228,14 @@ func (a *App) createVMFlow(opts reims.CreateOpts, connectedDisplays func() []hos
 			finishTask(err)
 			a.emitVMLog(opts.Name, networkmsg.Text(a.locale(), "log.create_bridge_failed")+" "+networkmsg.Localize(networkErr, a.locale()).Error())
 			a.wakePoll()
-			a.emitStateChanged()
+			a.emitStateChangedScope("vm")
 			return err
 		}
 	}
 	finishTask(nil)
 	a.emitVMLog(opts.Name, "VM "+opts.Name+" ready.")
 	a.wakePoll()
-	a.emitStateChanged()
+	a.emitStateChangedScope("vm")
 	if startAfterCreate && ctx.Err() == nil {
 		return a.StartVM(driver.BuiltinReimsMacOSDriverID, opts.Name)
 	}
@@ -303,6 +304,11 @@ type ProvisionRequest struct {
 // (hash-only), skips Setup Assistant & Keyboard Setup Assistant, and optionally
 // stages Guest Tools for first login.
 func (a *App) PrepareVMProvision(name string, req ProvisionRequest) error {
+	end, err := a.beginVMStart()
+	if err != nil {
+		return err
+	}
+	defer end()
 	password := req.Password
 	req.Password = ""
 	defer func() { password = "" }()
@@ -363,9 +369,10 @@ func (a *App) prepareVMProvisionForDirLocked(vmName, vmDir string, req Provision
 		Appearance:  req.Appearance,
 		SLAAccepted: req.SLAAccepted,
 	}
+	choice := guestChoice(a, vmName)
 	_, err := vmsvc.PrepareProvision(vmsvc.ProvisionOptions{
 		Dir: vmDir, Name: vmName, SharedDir: a.vmSharedDir(vmName),
-		InstallTools: req.InstallGuestTools == nil || *req.InstallGuestTools,
+		InstallTools: req.InstallGuestTools != nil && *req.InstallGuestTools && (choice == nil || *choice),
 		Validate:     func() error { return installer.ValidateProvisionConfig(&cfg) },
 		Bridge:       a.ensureGuestToolsBridge,
 		Register: func(srv *guesttools.Server, gtCfg guesttools.VMConfig) {
@@ -379,7 +386,7 @@ func (a *App) prepareVMProvisionForDirLocked(vmName, vmDir string, req Provision
 		return err
 	}
 	a.emitVMLog(vmName, "Prepared offline macOS provisioning disk (REIMSPROV) for "+vmName+".")
-	a.emitStateChanged()
+	a.emitStateChangedScope("vm")
 	return nil
 }
 

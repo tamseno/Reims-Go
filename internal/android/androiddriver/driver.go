@@ -51,6 +51,8 @@ type Options struct {
 	DriverID             string
 	DriverIDFunc         func() string
 	DataRoot             func() string
+	ADBExecutable        string
+	ADBServerAddr        string
 	VMMPath              string
 	ResolveVMMPath       func() (string, error)
 	Launcher             vmmdriver.Launcher
@@ -124,7 +126,7 @@ func (d *Driver) Capabilities() []string {
 
 // ADB returns an ADBClient bound to this driver's DataRoot.
 func (d *Driver) ADB() *ADBClient {
-	return &ADBClient{DataRoot: d.dataRoot()}
+	return &ADBClient{DataRoot: d.dataRoot(), ExePath: d.opts.ADBExecutable, ServerAddr: d.opts.ADBServerAddr}
 }
 
 func (d *Driver) dataRoot() string { return driverutil.DataRoot(d.opts.DataRoot) }
@@ -233,7 +235,8 @@ func (d *Driver) stopSessionLocked(ctx context.Context, name string, force bool)
 		return nil
 	}
 	if !force {
-		return sess.Client().ShutdownGraceful(ctx, d.opts.ACPIShutdownTimeout, d.opts.ForceShutdownTimeout)
+		_, err := sess.Client().RequestGracefulShutdown(ctx, d.opts.ACPIShutdownTimeout)
+		return err
 	}
 	return sess.Client().ShutdownForce(ctx, d.opts.ForceShutdownTimeout)
 }

@@ -44,9 +44,11 @@ func (a *App) GetVMExtraDevices(name string) ([]reims.ExtraDevice, error) {
 }
 
 func (a *App) ChangeVMExtraDevice(name, action, value string) ([]reims.ExtraDevice, error) {
-	if err := a.requireWritableDataRoot(); err != nil {
+	end, err := a.beginVMStart()
+	if err != nil {
 		return nil, err
 	}
+	defer end()
 	unlock := a.lockVMNetwork(name)
 	defer unlock()
 	c, err := a.client()
@@ -70,7 +72,7 @@ func (a *App) ChangeVMExtraDevice(name, action, value string) ([]reims.ExtraDevi
 	devices, err := c.ChangeExtraDevice(ctx, vm, action, value)
 	if err == nil {
 		a.wakePoll()
-		a.emitStateChanged()
+		a.emitStateChangedScope("vm")
 	}
 	return devices, err
 }
@@ -86,9 +88,11 @@ func (a *App) GetVMUSB(name string) (reims.USBStatus, error) {
 }
 
 func (a *App) SetVMUSB(name, id string, selected bool) (reims.USBStatus, error) {
-	if err := a.requireWritableDataRoot(); err != nil {
+	releaseStart, err := a.beginVMStart()
+	if err != nil {
 		return reims.USBStatus{}, err
 	}
+	defer releaseStart()
 	c, err := a.client()
 	if err != nil {
 		return reims.USBStatus{}, err
@@ -102,29 +106,25 @@ func (a *App) SetVMUSB(name, id string, selected bool) (reims.USBStatus, error) 
 	defer release()
 	status, err := c.SetUSB(ctx, name, id, selected)
 	a.wakePoll()
-	a.emitStateChanged()
+	a.emitStateChangedScope("vm")
 	return status, err
 }
 
 func (a *App) getVMDetail(name string, epoch uint64) (reims.VMDetail, error) {
 	// This adapter only serves the built-in macOS driver, so resolve within it:
 	// a same-named VM in another driver must not make the lookup ambiguous.
+	root := captureGuestRoot(a)
 	sampledAt := time.Now()
 	vm, err := a.GetVMInfo(driver.BuiltinReimsMacOSDriverID, name)
 	if err != nil {
 		return reims.VMDetail{}, err
 	}
-	raw, err := json.Marshal(vm.DriverData)
+	d, err := macOSDetailFromVMInfo(vm)
 	if err != nil {
 		return reims.VMDetail{}, err
 	}
-	var d reims.VMDetail
-	if err := json.Unmarshal(raw, &d); err != nil {
-		return reims.VMDetail{}, err
-	}
-	d.Name, d.Directory, d.State = vm.Name, vm.Directory, vm.State
 	d.RecoveryMode = isRecoveryModeActive(d)
-	a.populateGuestToolsDetail(&d, epoch)
+	a.populateGuestToolsDetail(root, &d, epoch)
 	a.populateGuestLangDetail(&d)
 	populateSuspendDetail(&d)
 	populateNestedVirtDetail(&d)

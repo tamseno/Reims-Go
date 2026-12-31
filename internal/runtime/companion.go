@@ -20,7 +20,9 @@ var (
 	CompanionSHA256 string
 )
 
-func InstallCompanion(ctx context.Context, cfg *config.Config) error {
+// InstallCompanionLocked installs an edition's pinned companion while the
+// caller holds the target's selection lock across first-launch setup.
+func InstallCompanionLocked(ctx context.Context, cfg *config.Config) error {
 	if CompanionCommit == "" || HostRuntimePlatform() != "windows-x86_64" {
 		return nil
 	}
@@ -28,7 +30,7 @@ func InstallCompanion(ctx context.Context, cfg *config.Config) error {
 	if err != nil {
 		return err
 	}
-	return seedCompanion(ctx, cfg, filepath.Dir(exe), CompanionCommit, CompanionSHA256)
+	return seedCompanionLocked(ctx, cfg, filepath.Dir(exe), CompanionCommit, CompanionSHA256)
 }
 
 func unconfigured(cfg *config.Config, staging string) (bool, error) {
@@ -56,7 +58,7 @@ func unconfigured(cfg *config.Config, staging string) (bool, error) {
 	return true, nil
 }
 
-func seedCompanion(ctx context.Context, cfg *config.Config, dir, commit, digest string) error {
+func seedCompanionLocked(ctx context.Context, cfg *config.Config, dir, commit, digest string) error {
 	if !isSafeRuntimeSegment(commit) || len(digest) != 2*sha256.Size {
 		return errors.New("invalid runtime build pin")
 	}
@@ -69,11 +71,6 @@ func seedCompanion(ctx context.Context, cfg *config.Config, dir, commit, digest 
 		return err
 	}
 	defer src.Close()
-	release, err := LockSelection(ctx, cfg.RuntimesDir())
-	if err != nil {
-		return err
-	}
-	defer release()
 	if ok, err := unconfigured(cfg, ""); !ok || err != nil {
 		return err
 	}

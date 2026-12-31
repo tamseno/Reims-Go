@@ -62,6 +62,16 @@ export function driverRunnerReady(driverID?: string, host?: HostPlatform): boole
   return true
 }
 
+/** The desktop agent currently accepts the Linux VMM configuration format. */
+export function canStartNativeMode(
+  vm: Pick<VMListItem, 'driver_id' | 'state' | 'headless' | 'capabilities'> | VMInfo | null | undefined,
+  state: string | undefined,
+  features: Pick<VMFeatures, 'runnerReady' | 'window'>,
+): boolean {
+  return vm?.driver_id === 'reims.driver.linux-vmm' && vm.state === 'stopped' && state === 'stopped'
+    && !vm.headless && features.runnerReady && features.window && hasCap(vm.capabilities, 'native_display')
+}
+
 export interface VMFeatures {
   runnerReady: boolean
   macos: boolean
@@ -100,11 +110,11 @@ export function vmFeatures(vm?: { driver_id?: string; capabilities?: readonly st
     clone: hasCap(caps, 'cow_clone'),
     resize: hasCap(caps, 'resize'),
     affinity: hasCap(caps, 'affinity') && !hosted,
-    fullscreen: !headless && !hosted,
+    fullscreen: !headless && (!hosted || hasCap(caps, 'native_display')),
     screenshot: !headless && (hasCap(caps, 'console') || (hasCap(caps, 'qmp') && !hosted)),
     sendText: hasCap(caps, 'console') || (hasCap(caps, 'qmp') && !hosted),
     suspend: hasCap(caps, 'suspend'),
-    window: runnerReady && !headless && (!hosted || hasCap(caps, 'window')),
+    window: runnerReady && !headless && (!hosted || hasCap(caps, 'window') || hasCap(caps, 'native_display')),
   }
 }
 

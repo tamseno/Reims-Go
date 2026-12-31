@@ -23,48 +23,6 @@ const (
 	keyLeftMeta  = 125
 )
 
-// DisplayInfo is the payload returned by the control plane `display.info` RPC.
-type DisplayInfo struct {
-	Width      int    `json:"width"`
-	Height     int    `json:"height"`
-	Active     bool   `json:"active"`
-	FrameCount uint64 `json:"frame_count"`
-}
-
-// DisplayInfo queries active virtio-gpu display dimensions and frame count.
-func (c *ControlClient) DisplayInfo(ctx context.Context) (DisplayInfo, error) {
-	var res DisplayInfo
-	err := c.Call(ctx, "display.info", nil, &res)
-	return res, err
-}
-
-// DisplayScreenshot asks reims-vmm to write the current virtio-gpu PNG framebuffer to path.
-func (c *ControlClient) DisplayScreenshot(ctx context.Context, path string) (int, error) {
-	var res struct {
-		OK    bool   `json:"ok"`
-		Path  string `json:"path"`
-		Bytes int    `json:"bytes"`
-	}
-	if err := c.Call(ctx, "display.screenshot", map[string]any{"path": path}, &res); err != nil {
-		return 0, err
-	}
-	return res.Bytes, nil
-}
-
-// InputKey injects a single Linux evdev keycode press or release via virtio-keyboard.
-func (c *ControlClient) InputKey(ctx context.Context, code uint16, pressed bool) error {
-	return c.Call(ctx, "input.key", map[string]any{"code": code, "pressed": pressed}, nil)
-}
-
-// InputPointer injects absolute pointer coordinates (0..32767), button mask, and optional wheel scroll.
-func (c *ControlClient) InputPointer(ctx context.Context, x, y uint32, buttons uint8, scroll int32) error {
-	params := map[string]any{"x": x, "y": y, "buttons": buttons}
-	if scroll != 0 {
-		params["scroll"] = scroll
-	}
-	return c.Call(ctx, "input.pointer", params, nil)
-}
-
 var (
 	_ driver.ConsoleDriver  = (*Driver)(nil)
 	_ driver.DriverMetadata = (*Driver)(nil)
@@ -395,7 +353,7 @@ var namedEvdevKeys = map[string]uint16{
 	"backspace": 14, "tab": 15,
 	"enter": 28, "return": 28,
 	"space": 57,
-	"f1": 59, "f2": 60, "f3": 61, "f4": 62, "f5": 63, "f6": 64,
+	"f1":    59, "f2": 60, "f3": 61, "f4": 62, "f5": 63, "f6": 64,
 	"f7": 65, "f8": 66, "f9": 67, "f10": 68, "f11": 87, "f12": 88,
 	"home": 102, "up": 103, "pageup": 104,
 	"left": 105, "right": 106, "end": 107, "down": 108, "pagedown": 109,
