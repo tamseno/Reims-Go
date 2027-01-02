@@ -1,6 +1,9 @@
 package guesttools
 
 const clipboardShellFixtureHarness = `
+if [ -n "${BASH_VERSION:-}" ]; then
+    trap 'printf "scenario %s failed at %s:%s\n" "$scenario" "$0" "$LINENO" >&2' ERR
+fi
 TMP_DIR=.
 APP_DIR=.
 DROP_MOUNT=./drop_mount
@@ -36,11 +39,6 @@ offer_ack=0
 offer_recheck=0
 ack_hash=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 ack_nonce=ABCDEFGHIJKLMNOPQRSTUVWXYZ
-
-# MSYS cannot apply RLIMIT_FSIZE. The fixture still verifies the archive and HTTP flow.
-case "${OSTYPE:-}" in
-    msys*) ulimit() { [ "$1" = -f ] && [ "$2" -gt 0 ]; } ;;
-esac
 
 date() { [ "$1" = +%s ] && printf '%s\n' "$now"; }
 # Retry backoffs need no wall time. Keep the real delay for cross-process
@@ -418,6 +416,7 @@ curl() {
 expect() {
     if [ "$1" != "$2" ]; then
         printf 'expected <%s>, got <%s>\n' "$2" "$1" >&2
+        if [ -n "${BASH_VERSION:-}" ]; then caller 0 >&2 || :; fi
         cat calls >&2
         exit 1
     fi
@@ -429,6 +428,7 @@ expect_call() {
         esac
     done < calls
     printf 'missing call <%s>\n' "$2" >&2
+    if [ -n "${BASH_VERSION:-}" ]; then caller 0 >&2 || :; fi
     cat calls >&2
     exit 1
 }

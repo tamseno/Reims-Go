@@ -1,6 +1,7 @@
 package guesttools
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"fmt"
@@ -157,7 +158,13 @@ func TestGuestAgentClipboardScript(t *testing.T) {
 				}
 				fixtureCode = clipboardShellFixtureHarness + strings.ReplaceAll(string(counter), "\r\n", "\n")
 			}
-			code := "set -eu\nPATH=\"/usr/bin:/bin:$PATH\"\nnow=$(date +%s)\nrun_case() (\ncd \"$1\"\n" +
+			code := "set -eu\nPATH=\"/usr/bin:/bin:$PATH\"\nnow=$(date +%s)\n"
+			if runtime.GOOS == "windows" {
+				// Git Bash cannot set RLIMIT_FSIZE. OSTYPE can be inherited
+				// from a different shell, so select the stub on the Go host.
+				code += "ulimit() { [ \"$1\" = -f ] && [ \"$2\" -gt 0 ]; }\n"
+			}
+			code += "run_case() (\ncd \"$1\"\n" +
 				normalizeLF(rawGuestCurlHelpers) + agent[start:end] + textInput + dropProbe + fixtureCode
 			if group.name == "worker" {
 				code += "\nif [ \"$1\" = clipboard_worker ]; then\ntext_input_loop &" + mainLoop + "\nfi\n"
@@ -189,11 +196,13 @@ func TestGuestAgentClipboardScript(t *testing.T) {
 			cmd := exec.CommandContext(ctx, sh, append([]string{script}, cases...)...)
 			cmd.Dir = tmp
 			cmd.Env = cmdEnv
-			if out, err := cmd.CombinedOutput(); err != nil {
+			var stdout, stderr bytes.Buffer
+			cmd.Stdout, cmd.Stderr = &stdout, &stderr
+			if err := cmd.Run(); err != nil {
 				if ctx.Err() != nil {
-					t.Fatalf("clipboard script: %v\n%s", ctx.Err(), out)
+					err = ctx.Err()
 				}
-				t.Fatalf("clipboard script: %v\n%s", err, out)
+				t.Fatalf("clipboard script: %v\nstdout:\n%s\nstderr:\n%s", err, &stdout, &stderr)
 			}
 		}
 		t.Run(group.name, func(t *testing.T) {
